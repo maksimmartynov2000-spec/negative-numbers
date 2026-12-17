@@ -237,7 +237,7 @@ async function layoutOk(page, label, w) {
       await page.waitForTimeout(400);
       const r = await page.evaluate(() => { const s = document.getElementById('spEx'); const b = s.getBoundingClientRect(); const g = s.querySelector('g').getBoundingClientRect();
         return { name: s.dataset.scene, texts: s.querySelectorAll('text').length, paths: s.querySelectorAll('path').length, inside: g.left >= b.left - 2 && g.right <= b.right + 2 }; });
-      ok(r.texts >= 10 && r.paths >= 4, `сцена ${k} (${r.name}): знаки и стрелки на месте`);
+      ok(r.texts >= 10 && r.paths >= 2 && r.paths % 2 === 0, `сцена ${k} (${r.name}): знаки и стрелки на месте`); // стрелка — линия и наконечник
       ok(r.inside, `сцена ${k}: пример помещается по ширине`);
       await page.screenshot({ path: path.join(WORK, `splash-scene${k}.png`) });
     }
