@@ -200,3 +200,48 @@ textarea.text{min-height:120px;font-size:16px;resize:vertical;font-family:ui-mon
 .nb{white-space:nowrap}
 .story{font-size:20px;line-height:1.5;text-align:left}
 @media (max-width:370px){.story{font-size:19px}}
+
+/* ---------- заставка ----------
+   Пример решается у ученика на глазах (вариант «три строки, как в тетради»):
+     −7 − (−4)  — от двух минусов рукой рисуются янтарные стрелки к плюсу, от 4 — синяя;
+     = −7 + 4  — каждый член появляется после своей стрелки, того же цвета;
+     = −3  — итог; потом название и подпись. Сцены — SCENES в 95-boot.js. Внизу — янтарная полоса загрузки, как черта на значке.
+   Раскладка и анимация — в splashRun() (95-boot.js): ширины знаков меряются в браузере, длины стрелок — getTotalLength(),
+   поэтому линии сплошные и на iPhone (Safari не учитывает pathLength у пунктира).
+   Фон — цвет бумаги приложения, на весь экран (inset: 0 при viewport-fit=cover — до самого низа). */
+#splash{--sp-a1:#C9861F;--sp-a2:#2F6DB5;position:fixed;inset:0;z-index:100;background:var(--paper);color:var(--ink);display:grid;place-items:center;
+  padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);transition:opacity .45s ease,visibility .45s}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]) #splash{--sp-a1:#E3A94B;--sp-a2:#7FB0F0}}
+:root[data-theme="dark"] #splash{--sp-a1:#E3A94B;--sp-a2:#7FB0F0}
+#splash.done{opacity:0;visibility:hidden;pointer-events:none}
+.sp-in{display:flex;flex-direction:column;align-items:center;gap:6px;width:min(350px,88vw);width:min(350px,88vw,calc((100vh - 150px) * 1.13));width:min(350px,88vw,calc((100dvh - 150px) * 1.13));min-width:200px;margin-top:-2vh}
+.sp-ex{width:100%;height:auto;overflow:visible}
+/* четыре строки — поле выше (340×394), заставка уже, чтобы поместилась по высоте */
+#splash.tall .sp-in{width:min(330px,84vw);width:min(330px,84vw,calc((100vh - 150px) * .86));width:min(330px,84vw,calc((100dvh - 150px) * .86))}
+@media (min-width:700px) and (min-height:700px){.sp-in,#splash.tall .sp-in{width:420px}.sp-title{font-size:42px}.sp-sub{font-size:17px}}
+.sp-ex text{font-family:var(--f-display);font-size:50px;font-weight:600;fill:currentColor}
+.sp-ex text.v{font-family:"Times New Roman",Times,serif;font-style:italic;font-weight:400;font-size:62px}
+.sp-ex text.op{font-family:var(--f-body);font-weight:400;font-size:44px}
+.sp-ex text.par{font-weight:400}
+.sp-ex text.mul{font-size:38px}
+.sp-ex text.sq{font-size:31px}
+.sp-ex text.um{font-family:var(--f-body);font-weight:400;font-size:44px}
+/* пометка сбоку (x = −3) — мельче основной записи */
+.sp-ex text.nt{font-size:34px}
+.sp-ex text.v.nt{font-size:42px}
+.sp-ex text.op.nt,.sp-ex text.um.nt{font-size:30px}
+.sp-ex .c1{fill:var(--sp-a1)} .sp-ex .c2{fill:var(--sp-a2)}
+.sp-ex path{fill:none;stroke-width:3.2;stroke-linecap:round;stroke-linejoin:round}
+.sp-ex path.c1{stroke:var(--sp-a1);fill:none} .sp-ex path.c2{stroke:var(--sp-a2);fill:none}
+.sp-title{font-family:var(--f-display);font-weight:600;font-size:36px;line-height:1.15;white-space:nowrap;color:var(--accent);margin-top:4px;opacity:0}
+.sp-sub{font-size:15px;font-weight:500;letter-spacing:.04em;white-space:nowrap;color:var(--muted);opacity:0}
+.sp-bar{width:58%;height:5px;border-radius:99px;background:var(--grid);overflow:hidden;margin-top:20px}
+.sp-bar>i{display:block;height:100%;width:0;border-radius:99px;background:var(--amber);animation:sp-load 10s cubic-bezier(.3,.6,.4,1) forwards}
+#splash.loaded .sp-bar>i{width:100%;animation:none;transition:width .2s}
+@keyframes sp-load{from{width:0}to{width:92%}}
+/* уменьшение движения: без анимации — сразу итоговая картинка, полоса стоит */
+@media (prefers-reduced-motion:reduce){
+  #splash,#splash *{animation:none!important;transition:none!important}
+  .sp-title,.sp-sub{opacity:1}
+  .sp-bar>i{width:60%}
+}
