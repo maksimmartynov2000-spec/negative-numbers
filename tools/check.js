@@ -35,6 +35,26 @@ const DEVICES = [
   ['iphone-se', 375, 667], ['small', 360, 640], ['iphone15-land', 852, 393], ['ipadmini', 744, 1133], ['desktop', 1440, 900],
 ];
 
+// заставка: есть сразу, фон на весь экран (до самого низа), держится 4 секунды и исчезает
+async function splashOk(page, L, w, h) {
+  const r = await page.evaluate(([w, h]) => {
+    const el = document.getElementById('splash');
+    if (!el) return { has: false };
+    const q = el.getBoundingClientRect();
+    const corners = [[1, 1], [w - 2, h - 2], [1, h - 1], [w / 2, h - 1]].map(([x, y]) => { const e = document.elementFromPoint(x, y); return !!e && (e === el || el.contains(e)); });
+    return { has: true, full: q.top <= 0 && q.left <= 0 && q.bottom >= h && q.right >= w, corners: corners.every(Boolean), bg: getComputedStyle(el).backgroundColor };
+  }, [w, h]);
+  ok(r.has, `${L}: заставка при запуске`);
+  if (!r.has) return;
+  ok(r.full && r.corners, `${L}: заставка на весь экран, до самого низа`);
+  ok(!/rgba\(0, 0, 0, 0\)|transparent/.test(r.bg), `${L}: у заставки сплошной фон`);
+  const t = await page.evaluate(() => performance.now());
+  ok(t < 9500 && await page.evaluate(() => !window.__app.splashGone()), `${L}: заставка ещё на экране (${Math.round(t)} мс)`);
+  await page.waitForFunction(() => window.__app.splashGone(), null, { timeout: 20000 });
+  const t2 = await page.evaluate(() => performance.now());
+  ok(t2 >= 9990, `${L}: заставка держится 10 секунд (${Math.round(t2)} мс)`);
+}
+
 async function layoutOk(page, label, w) {
   const r = await page.evaluate(() => {
     const sw = document.documentElement.scrollWidth;
@@ -74,6 +94,9 @@ async function layoutOk(page, label, w) {
       const shot = async (s, full) => { if (scheme === 'light' || ['iphone15', 'ipadpro11'].includes(name)) await page.screenshot({ path: path.join(WORK, `${name}-${scheme}-${s}.png`), fullPage: !!full }); };
       await page.goto(url);
       await page.waitForTimeout(200);
+      await splashOk(page, L, w, h);
+      await shot('0splash');
+      await page.waitForFunction(() => !document.getElementById('splash'), null, { timeout: 20000 });
       await layoutOk(page, L + ' старт', w); await shot('0start');
       await page.fill('#inName', 'Аня');
       await page.click('[data-act="start"]');
@@ -201,6 +224,41 @@ async function layoutOk(page, label, w) {
     await page.waitForFunction(() => window.__app && window.__app.build === '2026-01-03·cccccccc', null, { timeout: 5000 }).catch(() => {});
     ok(await page.evaluate(() => window.__app.build) === '2026-01-03·cccccccc', 'кнопка «Обновить» — обновилось');
     ok(await page.evaluate(() => window.__app.me() && window.__app.me().name === 'Оля'), 'после обновления ученик на месте');
+    await ctx.close();
+  }
+
+  // ---------- сцены заставки: все шесть рисуются, при новом запуске — другая ----------
+  {
+    const ctx = await browser.newContext({ viewport: { width: 393, height: 852 } });
+    const page = await ctx.newPage();
+    const errs = []; page.on('pageerror', (e) => errs.push(String(e)));
+    for (let k = 1; k <= 6; k++) {
+      await page.goto(url + '?scene=' + k);
+      await page.waitForTimeout(400);
+      const r = await page.evaluate(() => { const s = document.getElementById('spEx'); const b = s.getBoundingClientRect(); const g = s.querySelector('g').getBoundingClientRect();
+        return { name: s.dataset.scene, texts: s.querySelectorAll('text').length, paths: s.querySelectorAll('path').length, inside: g.left >= b.left - 2 && g.right <= b.right + 2 }; });
+      ok(r.texts >= 10 && r.paths >= 4, `сцена ${k} (${r.name}): знаки и стрелки на месте`);
+      ok(r.inside, `сцена ${k}: пример помещается по ширине`);
+      await page.screenshot({ path: path.join(WORK, `splash-scene${k}.png`) });
+    }
+    const seen = [];
+    for (let k = 0; k < 6; k++) { await page.goto(url); await page.waitForTimeout(150); seen.push(await page.evaluate(() => document.getElementById('spEx').dataset.scene)); }
+    ok(seen.every((x, i) => !i || x !== seen[i - 1]), `при новом запуске — другая сцена (${seen.join(', ')})`);
+    ok(errs.length === 0, 'сцены без ошибок JS ' + errs.join('; '));
+    await ctx.close();
+  }
+
+  // ---------- заставка при «уменьшении движения»: без анимации ----------
+  {
+    const ctx = await browser.newContext({ viewport: { width: 393, height: 852 }, reducedMotion: 'reduce' });
+    const page = await ctx.newPage();
+    await page.goto(url);
+    await page.waitForTimeout(300);
+    const n = await page.evaluate(() => document.getAnimations().filter((a) => a.playState === 'running' && document.getElementById('splash').contains(a.effect && a.effect.target)).length);
+    ok(n === 0, `уменьшение движения: на заставке нет анимаций (${n})`);
+    await page.screenshot({ path: path.join(WORK, 'splash-reduce.png') });
+    await page.waitForFunction(() => !document.getElementById('splash'), null, { timeout: 20000 });
+    ok(await page.isVisible('#inName'), 'после заставки — первый экран');
     await ctx.close();
   }
 
