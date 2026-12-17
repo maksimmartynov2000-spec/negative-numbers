@@ -87,6 +87,7 @@ function updBar(on) {
 const SPLASH_MS = 10000;
 // Сцены расписаны в секундах для 6-секундной заставки; при 10 секундах всё идёт медленнее в том же порядке (TS = 10/6).
 const SPLASH_TS = SPLASH_MS / 6000;
+const SPLASH_TAP_MS = 5000; // с какого момента заставку можно пропустить касанием
 
 // Сцены заставки: при каждом запуске — одна из шести, случайная, но не та же, что в прошлый раз (номер — в neg:splash).
 // Сцена — короткое решение, как в тетради (три-четыре строки, «=» в одну колонку), и стрелки, которые «рисует рука».
@@ -108,10 +109,10 @@ const SCENES = [
     rows: ['-/c1 5 + ( -/c1 3 )', '= -/c1 ( 5/c2 +/c2 3/c2 )', '= -/c1 8/c2'],
     arrows: [[[0, 0, 'b'], [1, 1, 't'], 22, 'c1', 0.9, 1.0], [[0, 4, 'b'], [1, 1, 't'], 26, 'c1', 1.7, 1.0], [[1, 4, 'b'], [2, 2, 't'], 20, 'c2', 3.3, 0.9]],
     steps: [[0, 0, 6, 0], [1, 0, 1, 2.6], [1, 2, 6, 3.0], [2, 0, 2, 4.2]] },
-  { name: 'diff', // −3 + 5 = 5 − 3 = 2: слагаемые меняются местами — из большего вычитаем меньшее
+  { name: 'diff', // −3 + 5 = 5 − 3 = 2: слагаемые меняются местами — из большего вычитаем меньшее; −3 синий и в первой, и во второй строке
     rows: ['-/c2 3/c2 + 5/c1', '= 5/c1 −/c2 3/c2', '= 2'],
-    arrows: [[[0, 3, 'b'], [1, 1, 't'], 30, 'c1', 0.9, 1.0], [[0, 1, 'b'], [1, 3, 't'], 14, 'c2', 2.3, 1.0]],
-    steps: [[0, 0, 3, 0], [1, 0, 1, 1.9], [1, 2, 3, 3.3], [2, 0, 1, 4.3]] },
+    arrows: [[[0, 3, 'b'], [1, 1, 't'], 26, 'c1', 0.9, 1.1]], // одна стрелка: «−3» переезжает вправо и узнаётся по цвету
+    steps: [[0, 0, 3, 0], [1, 0, 1, 2.1], [1, 2, 3, 3.0], [2, 0, 1, 4.2]] },
   { name: 'square', // (−3)² = (−3) × (−3) = 9: квадрат — два одинаковых множителя
     rows: ['( - 3 ) ²', '= (/c1 -/c1 3/c1 )/c1 × (/c2 -/c2 3/c2 )/c2', '= 9'],
     arrows: [[[0, 4, 'b'], [1, 3, 't'], 22, 'c1', 0.9, 1.0], [[0, 4, 'b'], [1, 8, 't'], 26, 'c2', 2.3, 1.0]],
@@ -156,11 +157,10 @@ function splashRun() {
     if (a.k === 'par' || b.k === 'par') return 2;
     return 2;
   };
-  // строки — через 94, чтобы между ними было место для стрелок; три строки — поле 340×300, четыре — 340×394
-  const YS = [100, 194, 288, 382];
-  const H = sc.rows.length > 3 ? 394 : 300;
-  svg.setAttribute('viewBox', '0 0 340 ' + H);
-  if (sc.rows.length > 3) document.getElementById('splash').classList.add('tall');
+  // строки: со стрелкой между ними — через 94 (место для стрелки), без стрелки — через 72, чтобы видимый промежуток был одинаковым
+  const linked = (ri) => sc.arrows.some(([a, b]) => a[0] === ri && b[0] === ri + 1);
+  const YS = [100];
+  for (let ri = 1; ri < sc.rows.length; ri++) YS.push(YS[ri - 1] + (linked(ri - 1) ? 94 : 72));
   const rows = sc.rows.map((src, ri) => {
     let note = false;
     const toks = src.split(' ').map((s) => { const [t, c] = s.split('/'); if (t === '|') note = true; return { t, k: kind(t), c: c || '', nt: note && t !== '|' }; });
@@ -183,7 +183,6 @@ function splashRun() {
   const wmax = Math.max(rows[0].w + eqw, ...rows.slice(1).map((r) => r.w));
   const x0 = 170 - wmax / 2;
   rows.forEach((r, i) => place(r, i ? x0 : x0 + eqw));
-  if (wmax > 310) g.setAttribute('transform', `translate(170 ${H / 2}) scale(${(310 / wmax).toFixed(3)}) translate(-170 ${-H / 2})`);
   // стрелки: плавная кривая и наконечник по касательной в конце
   const pt = ([ri, ti, side]) => { const o = rows[ri].toks[ti]; return { x: o.c2 + (o.k === 'v' ? 2 : 0), y: side === 't' ? rows[ri].y - (o.k === 'sq' ? 55 : 44) : rows[ri].y + (o.k === 'sq' ? -14 : 10), side }; };
   const arrows = sc.arrows.map(([a, b, h, cls, at, dur]) => {
@@ -196,6 +195,10 @@ function splashRun() {
     const head = mk('path', { class: cls, d: `M${e(-sp)} L${q.x.toFixed(1)} ${q.y.toFixed(1)} L${e(sp)}` });
     return { line, head, at, dur };
   });
+  // поле — по нарисованному: без пустых полос сверху и снизу; ширина не меньше 290 — короткие сцены не раздуваются, длинные чуть мельче
+  const bb = g.getBBox(), pad = 8;
+  const vw = Math.max(290, bb.width + 2 * pad), vh = bb.height + 2 * pad;
+  svg.setAttribute('viewBox', `${(bb.x + bb.width / 2 - vw / 2).toFixed(1)} ${(bb.y - pad).toFixed(1)} ${vw.toFixed(1)} ${vh.toFixed(1)}`);
   const title = document.getElementById('spTitle'), sub = document.getElementById('spSub');
   if (reduce || typeof svg.animate !== 'function') return;
   const T = (sec) => sec * SPLASH_TS * 1000;
@@ -240,6 +243,13 @@ function splashHide() {
     splashWaiters.splice(0).forEach((fn) => fn());
   };
   Promise.all([loaded, fonts, icon, minTime]).then(finish, finish);
+  // пропуск: после загрузки и не раньше 5-й секунды внизу появляется «Коснитесь, чтобы начать», касание сразу открывает приложение
+  const tapTime = new Promise((r) => setTimeout(r, Math.max(0, SPLASH_TAP_MS - performance.now())));
+  Promise.all([loaded, fonts, icon, tapTime]).then(() => {
+    if (splashGone || !el) return;
+    el.classList.add('tap');
+    el.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); finish(); });
+  }, () => {});
   setTimeout(finish, 15000); // что бы ни случилось, заставка не останется навсегда
 }
 

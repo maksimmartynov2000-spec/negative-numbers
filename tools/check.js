@@ -248,6 +248,52 @@ async function layoutOk(page, label, w) {
     await ctx.close();
   }
 
+  // ---------- пропуск заставки касанием: не раньше 5-й секунды, до этого касание ничего не делает ----------
+  {
+    const ctx = await browser.newContext({ viewport: { width: 393, height: 852 }, hasTouch: true });
+    const page = await ctx.newPage();
+    await page.goto(url);
+    await page.waitForTimeout(1500);
+    await page.mouse.click(196, 426);
+    await page.waitForTimeout(300);
+    ok(await page.evaluate(() => !window.__app.splashGone()), 'касание раньше 5-й секунды не закрывает заставку');
+    ok(await page.evaluate(() => getComputedStyle(document.querySelector('.sp-tap')).opacity === '0'), 'надписи «Коснитесь» сначала нет');
+    await page.waitForFunction(() => document.getElementById('splash').classList.contains('tap'), null, { timeout: 9000 });
+    const t = await page.evaluate(() => performance.now());
+    ok(t >= 4990, `надпись «Коснитесь, чтобы начать» — не раньше 5-й секунды (${Math.round(t)} мс)`);
+    await page.waitForTimeout(700);
+    await page.screenshot({ path: path.join(WORK, 'splash-tap.png') });
+    const r = await page.evaluate(() => { const e = document.querySelector('.sp-tap'); const q = e.getBoundingClientRect(); return { fs: parseFloat(getComputedStyle(e).fontSize), bottom: q.bottom, text: e.textContent }; });
+    ok(r.text === 'Коснитесь, чтобы начать' && r.fs >= 13 && r.bottom <= 852, 'надпись внизу, читаемая');
+    await page.mouse.click(196, 426);
+    await page.waitForFunction(() => !document.getElementById('splash'), null, { timeout: 3000 }).catch(() => {});
+    const t2 = await page.evaluate(() => performance.now());
+    ok(await page.evaluate(() => window.__app.splashGone() && !document.getElementById('splash')), 'касание открывает приложение');
+    ok(t2 < 9000, `открылось раньше 10 секунд (${Math.round(t2)} мс)`);
+    ok(await page.isVisible('#inName') && await page.evaluate(() => !document.getElementById('inName').value), 'касание не нажало ничего в приложении');
+    await ctx.close();
+  }
+
+  // ---------- вид заставки: подпись читаемая, название в одну строку, сцена по центру ----------
+  for (const [w, h] of [[393, 852], [834, 1194], [1194, 834], [375, 667], [852, 393]]) {
+    const ctx = await browser.newContext({ viewport: { width: w, height: h } });
+    const page = await ctx.newPage();
+    for (let k = 1; k <= 6; k++) {
+      await page.goto(url + '?scene=' + k);
+      await page.waitForTimeout(250);
+      const r = await page.evaluate(() => {
+        const q = (s) => document.querySelector(s).getBoundingClientRect();
+        const t = q('#spTitle'), ex = q('#spEx'), sub = document.getElementById('spSub');
+        return { lines: Math.round(t.height / parseFloat(getComputedStyle(document.getElementById('spTitle')).lineHeight)), fs: parseFloat(getComputedStyle(sub).fontSize),
+          top: ex.top, bottom: q('.sp-bar').bottom, tw: t.width, right: t.right, left: t.left };
+      });
+      ok(r.lines === 1 && r.left >= 0 && r.right <= w, `заставка ${w}×${h} сцена ${k}: название в одну строку и помещается`);
+      ok(r.fs >= 13, `заставка ${w}×${h}: подпись не мельче 13 px`);
+      ok(r.top >= 0 && r.bottom <= h && Math.abs(r.top - (h - r.bottom)) < h * 0.12, `заставка ${w}×${h} сцена ${k}: по центру (сверху ${Math.round(r.top)}, снизу ${Math.round(h - r.bottom)})`);
+    }
+    await ctx.close();
+  }
+
   // ---------- заставка при «уменьшении движения»: без анимации ----------
   {
     const ctx = await browser.newContext({ viewport: { width: 393, height: 852 }, reducedMotion: 'reduce' });
