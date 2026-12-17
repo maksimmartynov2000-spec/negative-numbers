@@ -29,7 +29,7 @@
 </style>
 </head>
 <body>
-<!-- Заставка: видна сразу, ещё до скрипта. Пример раскладывает и анимирует splashRun(), скрывает splashHide() (95-boot.js) — не раньше 10 секунд и после загрузки. -->
+<!-- Заставка: видна сразу, ещё до скрипта. Пример раскладывает и анимирует splashRun(), скрывает splashHide() (95-boot.js) — через 10 секунд и после загрузки; после загрузки и 5 секунд — касанием. -->
 <div id="splash" role="img" aria-label="Negative Numbers — загрузка">
   <div class="sp-in">
     <svg class="sp-ex" id="spEx" viewBox="0 0 340 300" aria-hidden="true"></svg>
@@ -37,6 +37,7 @@
     <div class="sp-sub" id="spSub" lang="en">Add · Subtract · Multiply · Divide</div>
     <div class="sp-bar" aria-hidden="true"><i></i></div>
   </div>
+  <div class="sp-tap" aria-hidden="true">Коснитесь, чтобы начать</div>
 </div>
 <header class="appbar" id="appbar">
   <button type="button" class="ab-back" id="abBack" aria-label="Назад" hidden><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
