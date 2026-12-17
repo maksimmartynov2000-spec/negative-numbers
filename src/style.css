@@ -233,8 +233,8 @@ textarea.text{min-height:120px;font-size:16px;resize:vertical;font-family:ui-mon
 .sp-ex .c1{fill:var(--sp-a1)} .sp-ex .c2{fill:var(--sp-a2)}
 .sp-ex path{fill:none;stroke-width:3.2;stroke-linecap:round;stroke-linejoin:round}
 .sp-ex path.c1{stroke:var(--sp-a1);fill:none} .sp-ex path.c2{stroke:var(--sp-a2);fill:none}
-.sp-title{font-family:var(--f-display);font-weight:600;font-size:36px;line-height:1.15;color:var(--accent);margin-top:4px;opacity:0}
-.sp-sub{font-size:15px;font-weight:500;letter-spacing:.04em;color:var(--muted);opacity:0}
+.sp-title{font-family:var(--f-display);font-weight:600;font-size:36px;line-height:1.15;white-space:nowrap;color:var(--accent);margin-top:4px;opacity:0}
+.sp-sub{font-size:15px;font-weight:500;letter-spacing:.04em;white-space:nowrap;color:var(--muted);opacity:0}
 .sp-bar{width:58%;height:5px;border-radius:99px;background:var(--grid);overflow:hidden;margin-top:20px}
 .sp-bar>i{display:block;height:100%;width:0;border-radius:99px;background:var(--amber);animation:sp-load 10s cubic-bezier(.3,.6,.4,1) forwards}
 #splash.loaded .sp-bar>i{width:100%;animation:none;transition:width .2s}
