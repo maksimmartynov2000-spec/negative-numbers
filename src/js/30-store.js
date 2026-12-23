@@ -3,7 +3,8 @@
 // db = { v, cur, profiles: { id: профиль } }
 // профиль = { id, name, created (день), mix: {k: разделы, lv: уровни, n},
 //             topics: { id темы: {n, ok, st, m, t} }, days: { 'ГГГГ-ММ-ДД': {n, ok, s, m: [темы], tp: [темы]} },
-//             mixes: [{d, n, ok, k, lv}], run: незаконченный микс или null }
+//             mixes: [{d, n, ok, k, lv}], run: незаконченный микс или null,
+//             cloud: подключение к облаку (36-cloud.js; нет — не подключён), imp: правда, если вставляли код NEG1 или подключались раньше }
 //   n — ответов, ok — верных, st — верных подряд, m — день освоения (номер дня, 0 — не освоена), t — время последнего ответа (минуты)
 const APP = { key: 'neg:', master: 7, dbv: 1 };
 const MASTER_N = APP.master;
@@ -51,9 +52,12 @@ function sanitizeProfile(p) {
     const n = int(r.n);
     out.days[k] = { n, ok: Math.min(int(r.ok), n), s: int(r.s), m: (r.m || []).filter((x) => TOPIC[x]).map(Number), tp: (r.tp || []).filter((x) => TOPIC[x]).map(Number) };
   }
-  out.mixes = (Array.isArray(p.mixes) ? p.mixes : []).filter((x) => x && x.n > 0).slice(-12).map((x) => ({ d: int(x.d), n: int(x.n), ok: Math.min(int(x.ok), int(x.n)), k: Array.isArray(x.k) ? x.k.filter((y) => KIND_IDS.includes(y)) : [], lv: Array.isArray(x.lv) ? x.lv : [] }));
+  out.mixes = (Array.isArray(p.mixes) ? p.mixes : []).filter((x) => x && x.n > 0).slice(-12).map((x) => ({ d: int(x.d), n: int(x.n), ok: Math.min(int(x.ok), int(x.n)), k: Array.isArray(x.k) ? x.k.filter((y) => KIND_IDS.includes(y)) : [], lv: Array.isArray(x.lv) ? x.lv.filter((y) => [1, 2, 3, 4].includes(y)) : [] }));
   out.run = p.run && typeof p.run === 'object' && p.run.n > 0 ? p.run : null;
   if (out.run) { if (!Array.isArray(out.run.k)) out.run.k = KIND_IDS.slice(); if (!Array.isArray(out.run.lv)) out.run.lv = [1, 2, 3, 4]; if (!Array.isArray(out.run.wrong)) out.run.wrong = []; }
+  const cloud = sanitizeCloud(p.cloud);
+  if (cloud) out.cloud = cloud;
+  if (p.imp) out.imp = true;
   return out;
 }
 
@@ -97,11 +101,14 @@ function recordAnswer(p, topicId, correct, secs) {
   r.n++; d.n++;
   if (correct) { r.ok++; d.ok++; r.st++; } else r.st = 0;
   r.t = nowMin();
-  d.s += Math.max(0, Math.min(180, Math.round(secs || 0)));
+  const sec = Math.max(0, Math.min(180, Math.round(secs || 0)));
+  d.s += sec;
   if (!d.tp.includes(topicId)) d.tp.push(topicId);
   let mastered = false;
   if (!r.m && r.st >= MASTER_N) { r.m = dayNum(dayKey()); mastered = true; if (!d.m.includes(topicId)) d.m.push(topicId); }
+  cloudAnswer(p, topicId, correct, sec, mastered);
   saveDb();
+  if (p.cloud) cloudLater();
   return { mastered };
 }
 const isMastered = (p, id) => !!(p.topics[id] && p.topics[id].m);

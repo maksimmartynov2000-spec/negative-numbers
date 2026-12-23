@@ -4,7 +4,7 @@
 // Кнопка «Ученик» в шапке — имя, отправить и вставить код, ученики, тема, копии.
 const $ = (s, r) => (r || document).querySelector(s);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-const UI = { tab: 'prog', view: null, topic: null, task: null, answered: null, shownAt: 0, recent: [], sheet: null, mixRes: null, sample: {} };
+const UI = { tab: 'prog', view: null, topic: null, task: null, answered: null, shownAt: 0, recent: [], sheet: null, mixRes: null, sharing: false, linking: false, sample: {} };
 
 let toastTm = 0;
 function toast(text, ms) {
@@ -251,8 +251,9 @@ function startMix() {
 function finishMix() {
   const p = me(), run = p.run;
   if (!run) { go({ view: null, tab: 'mix' }); return; }
-  if (run.i > 0) { p.mixes.push({ d: dayNum(dayKey()), n: run.i, ok: run.ok, k: run.k || [], lv: run.lv }); p.mixes = p.mixes.slice(-12); }
+  if (run.i > 0) { const x = { d: dayNum(dayKey()), n: run.i, ok: run.ok, k: run.k || [], lv: run.lv }; p.mixes.push(x); p.mixes = p.mixes.slice(-12); cloudMix(p, x); }
   p.run = null; saveDb();
+  if (p.cloud) cloudSync(p);
   go({ view: 'mixres', mixRes: run, task: null });
 }
 function viewMixRes() {
@@ -286,8 +287,10 @@ function sheetHtml() {
     const theme = store.get('theme', 'auto');
     let h = sheetHead(esc(p.name));
     h += '<div class="card"><div class="stats"><div class="stat"><b>' + t.n + '</b><span>всего заданий</span></div><div class="stat"><b>' + (t.n ? pct(t.ok, t.n) + '%' : '—') + '</b><span>верно</span></div><div class="stat"><b>' + t.m + '</b><span>из ' + TOPICS.length + ' тем освоено</span></div></div></div>';
-    h += '<div class="card"><h3>Прогресс</h3><p>Прогресс хранится только на этом устройстве. Отправляйте его репетитору — код можно вставить на другом устройстве и продолжить.</p>'
-      + '<div class="next" style="margin-top:12px"><button type="button" class="btn primary wide" data-act="share">Отправить прогресс</button><button type="button" class="btn wide" data-act="paste">Вставить код</button></div></div>';
+    const btns = '<div class="next" style="margin-top:12px"><button type="button" class="btn primary wide" data-act="share">Отправить прогресс</button><button type="button" class="btn wide" data-act="paste">Вставить код</button></div></div>';
+    // подключённому к облаку код нужен редко — он внизу окна, под заголовком «Запасной код»
+    if (!p.cloud) h += '<div class="card"><h3>Прогресс</h3><p>Прогресс хранится только на этом устройстве. Отправляйте его репетитору — код можно вставить на другом устройстве и продолжить.</p>' + btns;
+    h += cloudCard(p, s.data);
     const list = profileList();
     h += '<div class="card"><h3>Ученики на этом устройстве</h3><div class="plist" style="margin-top:10px">' + list.map((x) => '<button type="button" class="btn wide" data-act="switch" data-id="' + x.id + '"><span>' + esc(x.name) + '</span>' + (x.id === p.id ? '<span class="pill g">сейчас</span>' : '<span class="small">' + totals(x).n + ' заданий</span>') + '</button>').join('') + '</div>'
       + (s.data.add ? '<div class="row" style="margin-top:10px"><input class="text" id="inNew" type="text" maxlength="40" placeholder="Имя ученика" style="flex:1"><button type="button" class="btn primary" data-act="addok">Добавить</button></div>'
@@ -297,7 +300,8 @@ function sheetHtml() {
     const bak = store.get('bak', []);
     h += '<div class="card"><h3>Копии на устройстве</h3><p>Приложение раз в день и перед загрузкой кода сохраняет копию всех учеников.</p>'
       + (bak.length ? '<div class="plist" style="margin-top:10px">' + bak.slice().reverse().map((b, i) => '<button type="button" class="btn wide" data-act="restore" data-i="' + (bak.length - 1 - i) + '"><span>' + new Date(b.at).toLocaleString('ru-RU', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) + '</span><span class="small">' + esc(b.why) + '</span></button>').join('') + '</div>' : '<p>Копий пока нет.</p>') + '</div>';
-    h += '<p class="small" style="text-align:center">Версия ' + esc(BUILD || '—') + ' · <button type="button" class="btn ghost" data-act="upd" style="min-height:44px;font-size:14px">проверить обновление</button></p>';
+    if (p.cloud) h += '<div class="card" id="spare"><h3>Запасной код</h3><p>Прогресс и так сохраняется в облаке. Код пригодится, если облако недоступно или репетитор попросил отчёт.</p>' + btns;
+    h += '<p class="small" style="text-align:center">Версия ' + esc(VERSION) + ' · <button type="button" class="btn ghost" data-act="upd" style="min-height:44px;font-size:14px">проверить обновление</button></p>';
     return h;
   }
   if (s.kind === 'paste') {
@@ -328,6 +332,50 @@ function sheetHtml() {
   return '';
 }
 
+// ---------- облако ----------
+function cloudCard(p, data) {
+  const c = p.cloud;
+  let h = '<div class="card" id="cloud"><h3>Облако' + (c ? ' <span class="pill ' + (c.err ? 'b' : 'g') + '">' + (c.err ? 'не сохранено' : 'подключено') + '</span>' : '') + '</h3>';
+  if (data.cloud) {
+    h += '<p>Введите личный код — его даёт репетитор. У каждого ученика свой код.</p>'
+      + '<div class="row" style="margin-top:10px"><input class="text" id="inCloud" type="text" maxlength="40" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" enterkeyhint="go" placeholder="ABCD-2345" value="' + esc(data.text || '') + '"' + (UI.linking ? ' disabled' : '') + ' style="flex:1">'
+      + '<button type="button" class="btn primary" data-act="cloudok"' + (UI.linking ? ' disabled' : '') + '>' + (UI.linking ? 'Проверяю…' : 'Подключить') + '</button></div>'
+      + (data.err ? '<div class="fb no" style="margin-top:10px">' + esc(data.err) + '</div>' : '');
+  } else if (c) {
+    h += '<p>' + (c.at ? 'Сохранено ' + new Date(c.at).toLocaleString('ru-RU', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) + '.' : 'Ещё не сохранено.')
+      + (c.dirty && !c.err ? ' Новые ответы отправятся сами.' : '') + ' Чтобы продолжить на другом устройстве, введите там тот же код.</p>'
+      + (c.err ? '<div class="warn" style="margin-top:10px">' + esc(cloudErr(c.err)) + '</div>' : '')
+      + (data.showCode ? '<p style="margin-top:10px">Личный код: <b id="myCode">' + showCloudCode(c.code) + '</b></p>' : '')
+      + '<div class="next" style="margin-top:12px"><button type="button" class="btn wide" data-act="cloudnow">Сохранить сейчас</button></div>'
+      + '<div class="row" style="margin-top:8px;gap:0 10px">' + (data.showCode ? '' : '<button type="button" class="btn ghost" data-act="cloudshow">Показать код</button>')
+      + '<button type="button" class="btn ghost" data-act="cloudin">Другой код</button><button type="button" class="btn ghost danger" data-act="cloudoff">Отключить</button></div>';
+  } else {
+    h += '<p>По желанию. С личным кодом от репетитора прогресс сохраняется сам и складывается со всех ваших устройств. Имя в облако не отправляется.</p>'
+      + '<div class="next" style="margin-top:12px"><button type="button" class="btn wide" data-act="cloudin">Ввести личный код</button></div>';
+  }
+  return h + '</div>';
+}
+// окно «Ученик» открыто, и в нём ничего не вводят
+const meSheetIdle = () => !!UI.sheet && UI.sheet.kind === 'me' && !UI.sheet.data.add && !UI.sheet.data.rename && !UI.sheet.data.cloud;
+// пришёл ответ облака: обновить то, что на экране, но задание под пальцами не трогать
+cloudShown = (changed) => {
+  if (meSheetIdle()) refreshSheet();
+  if (changed && me() && !UI.view) { const y = window.scrollY; show(); window.scrollTo(0, y); }
+};
+async function cloudConnect() {
+  const p = me(), data = UI.sheet.data;
+  if (UI.linking) return;
+  data.text = $('#inCloud').value; data.err = '';
+  UI.linking = true; refreshSheet();
+  let err = '';
+  try { err = await cloudLink(p, data.text); } finally { UI.linking = false; }
+  const here = UI.sheet && UI.sheet.data === data; // окно могли закрыть, пока шёл запрос
+  if (err) { if (here) { data.err = err; refreshSheet(); } else toast(err, 5000); return; }
+  if (here) { UI.sheet.data = {}; refreshSheet(); }
+  if (me() === p) cloudShown(true);
+  toast('Подключено: прогресс сохраняется в облаке', 3500);
+}
+
 // ---------- отправить прогресс ----------
 function reportText(p) {
   const k = dayKey(), d = p.days[k];
@@ -347,7 +395,8 @@ function reportText(p) {
 async function shareProgress() {
   const text = reportText(me());
   if (navigator.share) {
-    try { await navigator.share({ text }); return; } catch (e) { if (e && e.name === 'AbortError') return; }
+    UI.sharing = true; // пока открыто «Поделиться», обновление не включаем
+    try { await navigator.share({ text }); return; } catch (e) { if (e && e.name === 'AbortError') return; } finally { UI.sharing = false; }
   }
   openSheet('copy', { text });
 }
@@ -403,32 +452,45 @@ function onClick(e) {
     case 'addcode': {
       const c = UI.sheet.data.prof;
       if (me()) backup('перед загрузкой кода');
-      c.id = newProfile(c.name).id;
+      c.id = newProfile(c.name).id; c.imp = true;
       DB.profiles[c.id] = c; DB.cur = c.id; saveDb();
       closeSheet(); go({ view: null, tab: 'prog' }); toast('Добавлен ученик ' + c.name); return;
     }
     case 'merge': {
       const c = UI.sheet.data.prof, dst = DB.profiles[b.dataset.id];
       backup('перед загрузкой кода');
-      mergeProfile(dst, c); DB.cur = dst.id; saveDb();
+      mergeProfile(dst, c); cloudPaste(dst, c); DB.cur = dst.id; saveDb();
+      if (dst.cloud) cloudSync(dst);
       closeSheet(); go({ view: null, tab: 'prog' }); toast('Прогресс объединён'); return;
     }
-    case 'switch': if (b.dataset.id !== DB.cur) { DB.cur = b.dataset.id; saveDb(); closeSheet(); go({ view: null, tab: 'prog' }); toast('Сейчас: ' + me().name); } return;
+    case 'switch': if (b.dataset.id !== DB.cur) { DB.cur = b.dataset.id; saveDb(); closeSheet(); go({ view: null, tab: 'prog' }); toast('Сейчас: ' + me().name); cloudSync(me()); } return;
     case 'add': UI.sheet.data = { add: true }; refreshSheet(); setTimeout(() => $('#inNew') && $('#inNew').focus(), 30); return;
     case 'addok': { const n = ($('#inNew').value || '').trim(); if (!n) return; addProfile(n); closeSheet(); go({ view: null, tab: 'prog' }); toast('Добавлен ученик ' + n); return; }
     case 'rename': UI.sheet.data = { rename: true }; refreshSheet(); setTimeout(() => $('#inRen') && $('#inRen').focus(), 30); return;
     case 'renok': { const n = ($('#inRen').value || '').trim(); if (!n) return; p.name = n.slice(0, 40); saveDb(); UI.sheet.data = {}; refreshSheet(); show(); return; }
     case 'restore': {
       const bak = store.get('bak', [])[+b.dataset.i];
-      if (!bak || !confirm('Вернуть копию от ' + new Date(bak.at).toLocaleString('ru-RU') + '? Текущее состояние сохранится отдельной копией.')) return;
+      if (!bak || !confirm('Вернуть копию от ' + new Date(bak.at).toLocaleString('ru-RU') + '? Текущее состояние сохранится отдельной копией.' + (Object.values(DB.profiles).some((x) => x.cloud) ? ' То, что уже сохранено в облаке, добавится снова.' : ''))) return;
       backup('перед возвратом копии');
-      store.set('db', bak.db); loadDb(); closeSheet(); go({ view: null, tab: 'prog' }); toast('Копия возвращена'); return;
+      const was = DB.profiles;
+      store.set('db', bak.db); loadDb(); cloudAfterRestore(was); saveDb(); cloudAll('force'); closeSheet(); go({ view: null, tab: 'prog' }); toast('Копия возвращена'); return;
     }
-    case 'upd': updCheck(true).then((f) => { if (!f) toast(UPD_ON ? 'Это последняя версия' : 'Проверка работает только на сайте'); }); return;
+    case 'cloudin': UI.sheet.data = { cloud: true }; refreshSheet(); setTimeout(() => $('#inCloud') && $('#inCloud').focus(), 30); return;
+    case 'cloudok': cloudConnect(); return;
+    case 'cloudshow': UI.sheet.data = { showCode: true }; refreshSheet(); return;
+    case 'cloudnow': cloudSync(p, 'force').then(() => { if (p.cloud) toast(p.cloud.err ? cloudErr(p.cloud.err) : p.cloud.dirty ? 'Отправляю…' : 'Сохранено в облаке', p.cloud.err ? 5000 : 2600); }); return;
+    case 'cloudoff':
+      if (!confirm('Отключить облако для «' + p.name + '»? Прогресс останется и на устройстве, и в облаке. Подключиться снова можно тем же кодом.')) return;
+      cloudDrop(p); saveDb(); refreshSheet(); return;
+    case 'upd': updManual(); return;
   }
 }
 function onKey(e) {
-  if (UI.sheet) { if (e.key === 'Escape') closeSheet(); return; }
+  if (UI.sheet) {
+    if (e.key === 'Escape') closeSheet();
+    else if (e.key === 'Enter' && e.target.id === 'inCloud') { e.preventDefault(); cloudConnect(); }
+    return;
+  }
   const a = document.activeElement;
   if (a && a.matches('input, textarea')) { if (e.key === 'Enter' && a.id === 'inName') { e.preventDefault(); $('[data-act="start"]').click(); } return; }
   if (UI.view === 'topic' || UI.view === 'mixrun') {

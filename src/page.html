@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="app-build" content="dev">
+<meta name="app-version" content="4">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#F5F3EE" media="(prefers-color-scheme: light)">
@@ -20,10 +21,17 @@
 <!--
   Negative Numbers — тренажёр: примеры с отрицательными числами.
   Этот файл собран из исходников в src/ командой python3 tools/build.py — руками его не править.
-  Метка сборки (app-build) должна оставаться в самом начале файла: её ставит tools/stamp.py,
-  а приложение сравнивает её со свежим index.html на сайте и обновляется само.
+  Версия для людей (app-version) — целое число: каждый PR, который меняет приложение, поднимает его на 1.
+  Метка сборки (app-build) должна оставаться в самом начале файла: её ставит tools/stamp.py — ту же, что в sw.js.
+  sw.js хранит копию приложения на устройстве и скачивает новую версию в фоне (src/js/94-update.js).
 -->
-<script>try{var t=JSON.parse(localStorage.getItem('neg:theme')||'"auto"');if(t==='light'||t==='dark')document.documentElement.dataset.theme=t}catch(e){}</script>
+<script>
+// true — страница открылась после обновления в фоне, false — обычный запуск. После обновления заставки нет: человек возвращается
+// туда, где был. Стоит в <head>, чтобы признак был готов до первого экрана.
+window.appUpdated=/[?&]app-v=/.test(location.search);
+if(window.appUpdated)document.documentElement.classList.add('upd');
+try{var t=JSON.parse(localStorage.getItem('neg:theme')||'"auto"');if(t==='light'||t==='dark')document.documentElement.dataset.theme=t}catch(e){}
+</script>
 <style>
 /*@CSS@*/
 </style>
