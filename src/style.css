@@ -1,9 +1,9 @@
-/* ===================== Algebra Basics — тихая тетрадь: тёплая бумага, тёмно-синий, янтарь (как «Brevet» и «Marta · Maths») ===================== */
+/* ===================== Fractions — тихая тетрадь: тёплая бумага, тёмно-синий, янтарь (как «Brevet» и «Marta · Maths») ===================== */
 :root{
   --paper:#F5F3EE; --card:#FFFFFF; --ink:#1C2330; --muted:#5A6272; --faint:#7B8290;
   --accent:#1F3558; --accent-ink:#27457A; --accent-soft:#E9EEF6;
   --line:#E4E0D8; --grid:#ECE8E0; --chip:#F2EFE9;
-  --ok:#2F7D57; --ok-soft:#E4F1EA; --bad:#B4443C; --bad-soft:#F9E7E4; --amber:#E3A94B; --amber-ink:#8A5A0B; --amber-soft:#FBF1DC;
+  --ok:#2C7551; --ok-soft:#E4F1EA; --bad:#B4443C; --bad-soft:#F9E7E4; --amber:#E3A94B; --amber-ink:#8A5A0B; --amber-soft:#FBF1DC;
   --on-accent:#FBFAF7; --veil:rgba(28,35,48,.42); --shadow-up:0 10px 30px rgba(28,35,48,.14);
   --f-display:"Lora B",Georgia,"Times New Roman",serif;
   --f-body:-apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,"Segoe UI",Roboto,sans-serif;
@@ -122,7 +122,7 @@ sup{font-size:.62em;line-height:0;vertical-align:.75em;margin-left:.03em}
 .trow.off{opacity:.55;cursor:default}
 .trow.done{border-color:var(--ok-soft)}
 .dots{display:flex;gap:4px}
-.dots i{width:9px;height:9px;border-radius:50%;background:var(--grid);border:1px solid var(--line)}
+.dots i{width:10px;height:10px;border-radius:50%;border:1.5px solid var(--faint)}
 .dots i.on{background:var(--ok);border-color:var(--ok)}
 .dots.big i{width:13px;height:13px}
 
