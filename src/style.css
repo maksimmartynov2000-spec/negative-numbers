@@ -72,7 +72,17 @@ h3{font-family:var(--f-display);font-weight:600;font-size:19px;line-height:1.25;
 .btn:active:not(:disabled){filter:brightness(.95)}
 .btn:focus-visible,.tgl:focus-visible,.opt:focus-visible,.tab:focus-visible,.trow:focus-visible,.chk:focus-visible{outline:2px solid var(--accent-ink);outline-offset:2px}
 .pill{display:inline-block;padding:2px 9px;border-radius:6px;font-size:13px;font-weight:600;white-space:nowrap}
-.pill.g{background:var(--ok-soft);color:var(--ok)} .pill.b{background:var(--accent-soft);color:var(--accent-ink)} .pill.y{background:var(--amber-soft);color:var(--amber-ink)}
+.pill.g{background:var(--ok-soft);color:var(--ok)} .pill.b{background:var(--accent-soft);color:var(--accent-ink)} .pill.a1{background:var(--accent-soft);color:var(--accent-ink)} .pill.a2{background:var(--amber-soft);color:var(--amber-ink)} .pill.a3{background:var(--chip);color:var(--ink)}
+/* имя и аккаунт */
+.who{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;min-width:0;overflow-wrap:anywhere;text-align:left}
+.sh-x{flex:0 0 auto}
+.sh-head h2{min-width:0;overflow-wrap:anywhere}
+.sh-head .pill{font-family:var(--f-body);vertical-align:middle}
+.plist [data-act="switch"]>.small,.plist [data-act="switch"]>.pill{flex:0 0 auto;white-space:nowrap}
+.accs{display:flex;flex-direction:column;gap:8px}
+.btn.acc{flex-direction:column;align-items:flex-start;gap:2px;padding:12px 16px;text-align:left}
+.btn.acc b{font-size:18px}
+.pill.y{background:var(--amber-soft);color:var(--amber-ink)}
 .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(16px + var(--tab-h));background:var(--ink);color:var(--paper);padding:10px 16px;border-radius:10px;font-size:15.5px;font-weight:500;max-width:calc(100% - 32px);z-index:60;box-shadow:var(--shadow-up)}
 .label{font-size:12.5px;color:var(--accent-ink);font-weight:600;letter-spacing:.08em;text-transform:uppercase}
 

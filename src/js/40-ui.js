@@ -114,11 +114,15 @@ function viewStart() {
     + '</div>';
 }
 
+// аккаунт профиля (34-accounts.js); без облака — ничего
+const accPill = (p) => (accOf(p) ? '<span class="pill a' + accOf(p) + '">' + accName(p) + '</span>' : '');
+
 // ---------- «Программа» ----------
 function todayCard(p) {
   const d = p.days[dayKey()] || { n: 0, ok: 0, s: 0, m: [], tp: [] };
   const mins = Math.round(d.s / 60);
-  let h = '<section class="card today"><div class="row" style="justify-content:space-between"><h2>Сегодня</h2><span class="small">' + esc(p.name) + ' · ' + dayText(dayKey()) + '</span></div>';
+  let h = '<section class="card today"><div class="row" style="justify-content:space-between"><h2>Сегодня</h2><span class="small">' + (accOf(p) ? '' : esc(p.name) + ' · ') + dayText(dayKey()) + '</span></div>';
+  if (accOf(p)) h += '<div class="who"><b>' + esc(p.name) + '</b>' + accPill(p) + '</div>';
   h += '<div class="stats"><div class="stat"><b>' + d.n + '</b><span>' + plural(d.n, 'задание', 'задания', 'заданий') + '</span></div>'
     + '<div class="stat"><b>' + (d.n ? pct(d.ok, d.n) + '%' : '—') + '</b><span>верно</span></div>'
     + '<div class="stat"><b>' + mins + '</b><span>мин</span></div></div>';
@@ -288,8 +292,7 @@ function startMix() {
 function finishMix() {
   const p = me(), run = p.run;
   if (!run) { go({ view: null, tab: 'mix' }); return; }
-  if (run.i > 0) { const x = { d: dayNum(dayKey()), n: run.i, ok: run.ok, k: run.k || [], lv: run.lv }; p.mixes.push(x); p.mixes = p.mixes.slice(-12); cloudMix(p, x); }
-  p.run = null; saveDb();
+  closeRun(p); saveDb();
   if (p.cloud) cloudSync(p);
   go({ view: 'mixres', mixRes: run, task: null });
 }
@@ -342,14 +345,14 @@ function sheetHtml() {
   if (s.kind === 'me') {
     const t = totals(p);
     const theme = store.get('theme', 'auto');
-    let h = sheetHead(esc(p.name));
+    let h = sheetHead(esc(p.name) + (accOf(p) ? ' ' + accPill(p) : ''));
     h += '<div class="card"><div class="stats"><div class="stat"><b>' + t.n + '</b><span>всего заданий</span></div><div class="stat"><b>' + (t.n ? pct(t.ok, t.n) + '%' : '—') + '</b><span>верно</span></div><div class="stat"><b>' + t.m + '</b><span>из ' + TOPICS.length + ' тем освоено</span></div></div></div>';
     const btns = '<div class="next" style="margin-top:12px"><button type="button" class="btn primary wide" data-act="share">Отправить прогресс</button><button type="button" class="btn wide" data-act="paste">Вставить код</button></div></div>';
     // подключённому к облаку код нужен редко — он внизу окна, под заголовком «Запасной код»
     if (!p.cloud) h += '<div class="card"><h3>Прогресс</h3><p>Прогресс хранится только на этом устройстве. Отправляйте его репетитору — код можно вставить на другом устройстве и продолжить.</p>' + btns;
     h += cloudCard(p, s.data);
     const list = profileList();
-    h += '<div class="card"><h3>Ученики на этом устройстве</h3><div class="plist" style="margin-top:10px">' + list.map((x) => '<button type="button" class="btn wide" data-act="switch" data-id="' + x.id + '"><span>' + esc(x.name) + '</span>' + (x.id === p.id ? '<span class="pill g">сейчас</span>' : '<span class="small">' + tasksWord(totals(x).n) + '</span>') + '</button>').join('') + '</div>'
+    h += '<div class="card"><h3>Ученики на этом устройстве</h3><div class="plist" style="margin-top:10px">' + list.map((x) => '<button type="button" class="btn wide" data-act="switch" data-id="' + x.id + '"><span class="who">' + esc(x.name) + accPill(x) + '</span>' + (x.id === p.id ? '<span class="pill g">сейчас</span>' : '<span class="small">' + tasksWord(totals(x).n) + '</span>') + '</button>').join('') + '</div>'
       + (s.data.add ? '<div class="row" style="margin-top:10px"><input class="text" id="inNew" type="text" maxlength="40" placeholder="Имя ученика" style="flex:1"><button type="button" class="btn primary" data-act="addok">Добавить</button></div>'
         : s.data.rename ? '<div class="row" style="margin-top:10px"><input class="text" id="inRen" type="text" maxlength="40" value="' + esc(p.name) + '" style="flex:1"><button type="button" class="btn primary" data-act="renok">Сохранить</button></div>'
           : '<div class="row" style="margin-top:8px"><button type="button" class="btn ghost" data-act="add">+ Добавить ученика</button><button type="button" class="btn ghost" data-act="rename">Изменить имя</button></div>') + '</div>';
@@ -369,20 +372,27 @@ function sheetHtml() {
     const c = s.data.prof;
     if (c) {
       const ct = totals(c);
-      const same = Object.values(DB.profiles).find((x) => x.name.toLowerCase() === c.name.toLowerCase());
+      // тот же ученик — то же имя; прогресс разных аккаунтов не смешиваем, поэтому чужой аккаунт не предлагаем
+      const fits = (x) => !accOf(x) || !accOf(c) || accOf(x) === accOf(c);
+      const all = profileList().filter((x) => x.name.toLowerCase() === c.name.toLowerCase() && fits(x));
+      const exact = accOf(c) ? all.filter((x) => accOf(x) === accOf(c)) : [];
+      const twins = exact.length ? exact : all;
+      const full = (x) => esc(x.name) + (accOf(x) ? ' · ' + accName(x) : '');
       const last = Object.keys(c.days).sort().pop();
-      h += '<div class="card"><h3>В коде: ' + esc(c.name) + '</h3><p>' + tasksWord(ct.n) + ', верно ' + ct.ok + ', освоено тем: ' + ct.m + (last ? '. Последнее занятие — ' + dayText(last) : '') + '.</p></div>';
-      if (same) {
+      h += '<div class="card"><h3>В коде: ' + full(c) + '</h3><p>' + tasksWord(ct.n) + ', верно ' + ct.ok + ', освоено тем: ' + ct.m + (last ? '. Последнее занятие — ' + dayText(last) : '') + '.</p></div>';
+      for (const same of twins) {
         const st = totals(same);
-        h += '<div class="card"><h3>Сейчас на устройстве: ' + esc(same.name) + '</h3><p>' + tasksWord(st.n) + ', верно ' + st.ok + ', освоено тем: ' + st.m + '. Прогресс объединится: по каждой теме останется более новое состояние, ничего не пропадёт. Перед этим приложение сохранит копию.</p></div>'
-          + '<button type="button" class="btn primary big wide" data-act="merge" data-id="' + same.id + '">Объединить с «' + esc(same.name) + '»</button>';
-      } else {
+        h += '<div class="card"><h3>Сейчас на устройстве: ' + full(same) + '</h3><p>' + tasksWord(st.n) + ', верно ' + st.ok + ', освоено тем: ' + st.m + '. Прогресс объединится: по каждой теме останется более новое состояние, ничего не пропадёт. Перед этим приложение сохранит копию.</p></div>'
+          + '<button type="button" class="btn primary big wide" data-act="merge" data-id="' + same.id + '">Объединить с «' + full(same) + '»</button>';
+      }
+      if (!twins.length) {
         h += '<button type="button" class="btn primary big wide" data-act="addcode">Добавить ученика «' + esc(c.name) + '»</button>';
-        if (p) h += '<button type="button" class="btn wide" data-act="merge" data-id="' + p.id + '">Объединить с текущим — «' + esc(p.name) + '»</button>';
+        if (p && fits(p)) h += '<button type="button" class="btn wide" data-act="merge" data-id="' + p.id + '">Объединить с текущим — «' + full(p) + '»</button>';
       }
     }
     return h;
   }
+  if (s.kind === 'acc') return accSheet(s.data);
   if (s.kind === 'copy') {
     return sheetHead('Отправить прогресс') + '<p class="small" style="margin:0">Скопируйте текст и отправьте репетитору (Telegram, WhatsApp).</p><textarea class="text" id="outCode" readonly>' + esc(s.data.text) + '</textarea><button type="button" class="btn primary wide" data-act="copy">Скопировать</button>';
   }
@@ -399,11 +409,13 @@ function cloudCard(p, data) {
       + '<button type="button" class="btn primary" data-act="cloudok"' + (UI.linking ? ' disabled' : '') + '>' + (UI.linking ? 'Проверяю…' : 'Подключить') + '</button></div>'
       + (data.err ? '<div class="fb no" style="margin-top:10px">' + esc(data.err) + '</div>' : '');
   } else if (c) {
-    h += '<p>' + (c.at ? 'Сохранено ' + new Date(c.at).toLocaleString('ru-RU', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) + '.' : 'Ещё не сохранено.')
+    h += '<p class="who">' + ACC_T.line + ' ' + accPill(p) + '</p><p>' + (c.at ? 'Сохранено ' + new Date(c.at).toLocaleString('ru-RU', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) + '.' : 'Ещё не сохранено.')
       + (c.dirty && !c.err ? ' Новые ответы отправятся сами.' : '') + ' Чтобы продолжить на другом устройстве, введите там тот же код.</p>'
       + (c.err ? '<div class="warn" style="margin-top:10px">' + esc(cloudErr(c.err)) + '</div>' : '')
       + (data.showCode ? '<p style="margin-top:10px">Личный код: <b id="myCode">' + showCloudCode(c.code) + '</b></p>' : '')
-      + '<div class="next" style="margin-top:12px"><button type="button" class="btn wide" data-act="cloudnow">Сохранить сейчас</button></div>'
+      + '<div class="next" style="margin-top:12px"><button type="button" class="btn wide" data-act="cloudnow">Сохранить сейчас</button>'
+      + '<button type="button" class="btn wide" data-act="acclist"' + (UI.linking ? ' disabled' : '') + '>' + (UI.linking ? ACC_T.wait : ACC_T.change) + '</button></div>'
+      + (data.err ? '<div class="fb no" style="margin-top:10px">' + esc(data.err) + '</div>' : '')
       + '<div class="row" style="margin-top:8px;gap:0 10px">' + (data.showCode ? '' : '<button type="button" class="btn ghost" data-act="cloudshow">Показать код</button>')
       + '<button type="button" class="btn ghost" data-act="cloudin">Другой код</button><button type="button" class="btn ghost danger" data-act="cloudoff">Отключить</button></div>';
   } else {
@@ -419,18 +431,106 @@ cloudShown = (changed) => {
   if (meSheetIdle()) refreshSheet();
   if (changed && me() && !UI.view) { const y = window.scrollY; show(); window.scrollTo(0, y); }
 };
+// Код введён: какие на нём есть аккаунты. Сервер ещё без аккаунтов — подключаем сразу, как раньше
 async function cloudConnect() {
   const p = me(), data = UI.sheet.data;
   if (UI.linking) return;
   data.text = $('#inCloud').value; data.err = '';
   UI.linking = true; refreshSheet();
-  let err = '';
-  try { err = await cloudLink(p, data.text); } finally { UI.linking = false; }
+  let err = '', list = null;
+  const code = normCloudCode(data.text);
+  try {
+    const r = code ? await cloudAccounts(code) : { ok: 1, list: null };
+    if (!r.ok) err = linkErr(r.error);
+    else if (r.list) list = r.list;
+    else err = await cloudLink(p, data.text, ACC_OLD);
+  } finally { UI.linking = false; }
   const here = UI.sheet && UI.sheet.data === data; // окно могли закрыть, пока шёл запрос
+  if (list) { if (here) openSheet('acc', { pid: p.id, code, list, step: 'pick' }); return; }
   if (err) { if (here) { data.err = err; refreshSheet(); } else toast(err, 5000); return; }
   if (here) { UI.sheet.data = {}; refreshSheet(); }
   if (me() === p) cloudShown(true);
   toast('Подключено: прогресс сохраняется в облаке', 3500);
+}
+
+// ---------- выбор аккаунта ----------
+async function accList() { // «Сменить аккаунт»: код уже есть
+  const p = me(), data = UI.sheet.data;
+  if (UI.linking || !p.cloud) return;
+  const code = p.cloud.code;
+  data.err = ''; UI.linking = true; refreshSheet();
+  let r;
+  try { r = await cloudAccounts(code); } finally { UI.linking = false; }
+  if (!UI.sheet || UI.sheet.data !== data) return;
+  if (r.ok && r.list) { openSheet('acc', { pid: p.id, code, list: r.list, step: 'pick' }); return; }
+  data.err = r.ok ? ACC_T.errOld : r.error === 'net' ? ACC_T.errNet : CLOUD_ERR[r.error] || ACC_T.errBusy;
+  refreshSheet();
+}
+const accInfo = (r) => (r ? tasksWord(r.n) + ', ' + ACC_T.right(pct(r.ok, r.n)) + (r.day === null ? '' : ' · ' + (dayFromNum(r.day) === dayKey() ? ACC_T.today : dayText(dayFromNum(r.day)))) : ACC_T.empty);
+// непустые аккаунты кода, которых на этом устройстве ещё нет
+const accFree = (d) => ACCS.filter((a) => d.list[a] && !cloudTwin(d.code, a));
+function accSheet(d) {
+  const p = DB.profiles[d.pid], off = UI.linking ? ' disabled' : '';
+  const btn = (act, text, cls) => '<button type="button" class="btn wide ' + (cls || '') + '" data-act="' + act + '"' + off + '>' + text + '</button>';
+  let h = sheetHead(d.step === 'sure' ? ACC_T.sure(d.acc) : ACC_T.title);
+  const say = (lines) => '<div class="card">' + lines.filter(Boolean).map((x) => '<p>' + esc(x) + '</p>').join('') + '</div>';
+  if (d.step === 'pick') {
+    h += '<p class="small" style="margin:0">' + esc(p.cloud ? ACC_T.pickOther(p.name, p.cloud.acc) : ACC_T.pick(p.name)) + '</p><div class="accs">';
+    for (const a of ACCS) {
+      const twin = cloudTwin(d.code, a), mine = twin === p;
+      h += '<button type="button" class="btn wide acc" data-act="accpick" data-acc="' + a + '"' + (mine ? ' disabled' : off) + '><b>' + ACC_NAMES[a] + '</b><span class="small">' + esc(accInfo(d.list[a])) + '</span>'
+        + (twin ? '<span class="small">' + esc(mine ? ACC_T.here : ACC_T.taken(twin.name)) + '</span>' : '') + '</button>';
+    }
+    h += '</div>';
+    const free = accFree(d);
+    if (!p.cloud && !hasWork(p) && free.length > 1) h += '<div class="next">' + btn('accall', ACC_T.all(free.length), 'primary') + '<p class="small" style="margin:0;text-align:center">' + ACC_T.allHint + '</p></div>';
+  } else if (d.step === 'sure') {
+    const plan = cloudPlan(p, d.code, d.acc), there = d.list[d.acc], n = tasksWord(totals(p).n);
+    if (plan === 'move') h += say([ACC_T.move(p.name, p.cloud.acc, d.acc), (p.cloud.code === d.code ? ACC_T.moveOld : ACC_T.moveOldCode)(n, p.cloud.acc), there ? ACC_T.moveNew(tasksWord(there.n)) : ACC_T.moveNewEmpty, p.run ? ACC_T.moveRun : '']);
+    else if (plan === 'apart') h += say([ACC_T.apart(p.name, p.left, d.acc)]);
+    else h += say([ACC_T.join(p.name, n, d.acc), there ? ACC_T.joinThere(tasksWord(there.n)) : '']);
+    h += '<div class="next">' + (plan === 'apart' ? '' : btn('accgo', plan === 'move' ? ACC_T.goMove : ACC_T.goJoin, 'primary')) + btn('accapart', ACC_T.goApart, plan === 'apart' ? 'primary' : '') + btn('accback', ACC_T.back, 'ghost') + '</div>';
+  } else {
+    h += '<p class="small" style="margin:0">' + ACC_T.more(accOf(p)) + '</p><div class="card"><div class="mixlist" style="margin:0">' + accFree(d).map((a) => '<div><b>' + ACC_NAMES[a] + '</b><span>' + esc(accInfo(d.list[a])) + '</span></div>').join('') + '</div></div>'
+      + '<div class="next">' + btn('accmore', ACC_T.goMore, 'primary') + '<button type="button" class="btn ghost wide" data-act="close"' + off + '>' + ACC_T.noMore + '</button></div>';
+  }
+  if (UI.linking) h += '<p class="small" style="text-align:center;margin:0">' + ACC_T.wait + '</p>';
+  if (d.err) h += '<div class="fb no">' + esc(d.err) + '</div>';
+  return h;
+}
+function accPick(a) {
+  const d = UI.sheet.data, p = DB.profiles[d.pid], twin = cloudTwin(d.code, a, p);
+  d.err = twin ? ACC_T.errTaken(twin.name, a) : '';
+  d.acc = a;
+  if (twin) { refreshSheet(); return; }
+  if (cloudPlan(p, d.code, a) === 'join' && !hasWork(p)) { accRun([a], true); return; } // в профиле пусто — объяснять нечего
+  d.step = 'sure'; refreshSheet(); $('#sheet').scrollTop = 0;
+}
+// accs — что открыть; into — первый из них в самом профиле, остальные — отдельными профилями с тем же именем
+async function accRun(accs, into) {
+  const d = UI.sheet.data, p = DB.profiles[d.pid];
+  if (UI.linking || !p || !accs.length) return;
+  const more = d.step === 'more', moved = !!p.cloud && into;
+  UI.linking = true; d.err = ''; refreshSheet();
+  let err = '', done = 0, last = p;
+  try {
+    for (const a of accs) {
+      if (into && !done) err = await cloudLink(p, d.code, a);
+      else { const r = await cloudOpen(p.name, d.code, a); err = r.err || ''; if (r.p) last = r.p; }
+      if (err) break;
+      done++;
+    }
+  } finally { UI.linking = false; }
+  const here = !!UI.sheet && UI.sheet.data === d;
+  if (done && !into && !more && DB.profiles[last.id]) { DB.cur = last.id; saveDb(); }
+  // экран с прежним прогрессом больше не нужен; открытое тем временем задание без ответа — тоже: оно из прежнего аккаунта
+  if (done && (moved || me() !== p || !UI.view)) go({ view: null, task: null, answered: null, mixRes: null, tab: UI.view ? 'prog' : UI.tab });
+  if (err) { if (here) { d.err = err; refreshSheet(); } else toast(err, 5000); return; }
+  if (here) {
+    if (!moved && into && !more && accs.length === 1 && accFree(d).length) { d.step = 'more'; refreshSheet(); return; } // без всплывающего сообщения: оно закрыло бы кнопки
+    closeSheet();
+  }
+  toast(accs.length > 1 || more ? ACC_T.doneMany(done) : ACC_T.doneMove(last.name, accOf(last)), 3500);
 }
 
 // ---------- отправить прогресс ----------
@@ -438,6 +538,7 @@ function reportText(p) {
   const k = dayKey(), d = p.days[k];
   const t = totals(p);
   const lines = ['Negative Numbers — ' + p.name];
+  if (accOf(p)) lines.push(ACC_T.report(accOf(p)));
   if (d && d.n) {
     lines.push('Сегодня, ' + dayText(k) + ': ' + tasksWord(d.n) + ', верно ' + d.ok + ' (' + pct(d.ok, d.n) + '%), ' + Math.round(d.s / 60) + ' мин.');
     if (d.tp.length) lines.push('Темы: ' + d.tp.map((id) => TOPIC[id].t + (d.m.includes(id) ? ' (освоена)' : '')).join('; ') + '.');
@@ -531,7 +632,7 @@ function onClick(e) {
       if (dst.cloud) cloudSync(dst);
       closeSheet(); go({ view: null, tab: 'prog' }); toast('Прогресс объединён'); return;
     }
-    case 'switch': if (b.dataset.id !== DB.cur) { DB.cur = b.dataset.id; saveDb(); closeSheet(); go({ view: null, tab: 'prog' }); toast('Сейчас: ' + me().name); cloudSync(me()); } return;
+    case 'switch': if (b.dataset.id !== DB.cur) { DB.cur = b.dataset.id; saveDb(); closeSheet(); go({ view: null, tab: 'prog' }); toast(accOf(me()) ? ACC_T.doneMove(me().name, accOf(me())) : 'Сейчас: ' + me().name); cloudSync(me()); } return;
     case 'add': UI.sheet.data = { add: true }; refreshSheet(); setTimeout(() => $('#inNew') && $('#inNew').focus(), 30); return;
     case 'addok': { const n = ($('#inNew').value || '').trim(); if (!n) return; addProfile(n); closeSheet(); go({ view: null, tab: 'prog' }); toast('Добавлен ученик ' + n); return; }
     case 'rename': UI.sheet.data = { rename: true }; refreshSheet(); setTimeout(() => $('#inRen') && $('#inRen').focus(), 30); return;
@@ -545,6 +646,13 @@ function onClick(e) {
     }
     case 'cloudin': UI.sheet.data = { cloud: true }; refreshSheet(); setTimeout(() => $('#inCloud') && $('#inCloud').focus(), 30); return;
     case 'cloudok': cloudConnect(); return;
+    case 'acclist': accList(); return;
+    case 'accpick': accPick(+b.dataset.acc); return;
+    case 'accback': UI.sheet.data.step = 'pick'; UI.sheet.data.err = ''; refreshSheet(); return;
+    case 'accgo': accRun([UI.sheet.data.acc], true); return;
+    case 'accapart': accRun([UI.sheet.data.acc], false); return;
+    case 'accall': accRun(accFree(UI.sheet.data), true); return;
+    case 'accmore': accRun(accFree(UI.sheet.data), false); return;
     case 'cloudshow': UI.sheet.data = { showCode: true }; refreshSheet(); return;
     case 'cloudnow': cloudSync(p, 'force').then(() => { if (p.cloud) toast(p.cloud.err ? cloudErr(p.cloud.err) : p.cloud.dirty ? 'Отправляю…' : 'Сохранено в облаке', p.cloud.err ? 5000 : 2600); }); return;
     case 'cloudoff':

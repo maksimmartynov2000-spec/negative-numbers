@@ -1,7 +1,9 @@
 // Упрощённый сервер прогресса для проверок: те же правила сложения, что описаны в 36-cloud.js. Коды — вымышленные.
-// const S = fakeSync(['ABCD2345']); S.handle(текст запроса) → { status, json }
+// const S = fakeSync(['ABCD2345']); S.handle(текст запроса) → { status, json }; S.handle(текст, true) — какие есть аккаунты (/v1/accounts).
+// S.old = true — прежний сервер, без аккаунтов: на /v1/accounts отвечает 404, поле acc не замечает.
+// users.get(код): dev, base — аккаунт 3, more[1], more[2] — остальные.
 function fakeSync(codes) {
-  const users = new Map(codes.map((c) => [c, { dev: new Map(), base: empty(), off: false }]));
+  const users = new Map(codes.map((c) => [c, { dev: new Map(), base: empty(), off: false, more: { 1: { dev: new Map(), base: empty() }, 2: { dev: new Map(), base: empty() } } }]));
   function empty() { return { t: {}, d: {}, x: [], c: null }; }
   const copy = (s) => JSON.parse(JSON.stringify(Object.assign(empty(), s)));
   const join = (a, b, num, later) => {
@@ -16,16 +18,31 @@ function fakeSync(codes) {
   const time = (p, q) => q[4] > p[4] || (q[4] === p[4] && q[2] > p[2]), count = (p, q) => q[0] > p[0] || (q[0] === p[0] && q[4] > p[4]);
   const add = (a, b) => join(a, b, (x, y) => x + y, time);
   return {
-    users, requests: [],
-    handle(text) {
+    users, requests: [], old: false,
+    handle(text, list) {
       this.requests.push(text);
-      const b = JSON.parse(text), u = users.get(b.code);
+      const b = JSON.parse(text), user = users.get(b.code);
+      if (list && this.old) return { status: 404, json: { ok: 0, error: 'path' } };
+      const acc = this.old || b.acc === undefined ? 3 : b.acc;
+      if (![1, 2, 3].includes(acc)) return { status: 400, json: { ok: 0, error: 'acc' } };
+      const slot = (a) => (a === 3 ? user : user.more[a]);
+      if (list) {
+        if (!user) return { status: 404, json: { ok: 0, error: 'code' } };
+        if (user.off) return { status: 403, json: { ok: 0, error: 'off' } };
+        const out = {};
+        for (const a of [1, 2, 3]) {
+          const x = slot(a), s = [...x.dev.values()].reduce((p, q) => add(p, q), x.base), t = Object.values(s.t), days = Object.keys(s.d).map(Number);
+          out[a] = t.length || s.x.length || s.c !== null ? { n: t.reduce((k, r) => k + r[0], 0), ok: t.reduce((k, r) => k + Math.min(r[0], r[1]), 0), day: days.length ? Math.max(...days) : null } : null;
+        }
+        return { status: 200, json: { ok: 1, acc: out } };
+      }
       if (text.length > 32768) return { status: 413, json: { ok: 0, error: 'size' } };
       if (b.app !== 'neg' || !/^[a-z0-9]{8,32}$/.test(b.device)) return { status: 400, json: { ok: 0, error: 'device' } };
-      if (!u) return { status: 404, json: { ok: 0, error: 'code' } };
-      if (u.off) return { status: 403, json: { ok: 0, error: 'off' } };
+      if (!user) return { status: 404, json: { ok: 0, error: 'code' } };
+      if (user.off) return { status: 403, json: { ok: 0, error: 'off' } };
+      const u = slot(acc);
       const own = join(u.dev.get(b.device) || empty(), copy(b.own), Math.max, count);
-      u.dev.set(b.device, own);
+      if (u.dev.has(b.device) || JSON.stringify(own) !== JSON.stringify(empty())) u.dev.set(b.device, own); // пустое не записывается
       if (b.base) u.base = join(u.base, copy(b.base), Math.max, time);
       const rest = () => [...u.dev].filter(([d]) => d !== b.device).reduce((s, [, x]) => add(s, x), u.base);
       if (b.paste) {

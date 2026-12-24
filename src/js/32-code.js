@@ -3,7 +3,7 @@
 // репетитор вставляет у себя — появляется профиль ученика (или объединяется с уже имеющимся), и наоборот.
 // Двоичная запись (числа переменной длины) → base64url. Порядок полей не менять; новое — только в конец,
 // и читать его, только если байты остались (r.left() > 0): так старые коды читаются новой версией.
-// Поля: версия, имя, день создания, темы, последние 35 дней, последние 12 миксов, контрольная сумма.
+// Поля: версия, имя, день создания, темы, последние 35 дней, последние 12 миксов, номер аккаунта (с версии 7; нет — неизвестен), контрольная сумма.
 const CODE_PREFIX = 'NEG1.';
 const CODE_DAYS = 35;
 
@@ -67,6 +67,7 @@ function packProfile(p) {
   const mixes = p.mixes.slice(-12);
   w.u(mixes.length);
   for (const x of mixes) w.u(x.d).u(x.n).u(x.ok).u(kBits(x.k)).u(lvBits(x.lv));
+  if (accOf(p)) w.u(accOf(p));
   const b = w.bytes();
   const c = sum16(b);
   return CODE_PREFIX + toB64(b.concat([c >> 8, c & 255]));
@@ -90,6 +91,7 @@ function unpackCode(text) {
   for (let i = 0; i < nd; i++) { const k = dayFromNum(r.u()); p.days[k] = { n: r.u(), ok: r.u(), s: r.u(), m: r.list(), tp: r.list() }; }
   const nm = r.u();
   for (let i = 0; i < nm; i++) p.mixes.push({ d: r.u(), n: r.u(), ok: r.u(), k: bitsK(r.u()), lv: bitsLv(r.u()) });
+  if (r.left() > 0) p.left = r.u();
   return sanitizeProfile(p);
 }
 

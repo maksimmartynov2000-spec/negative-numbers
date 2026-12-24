@@ -4,7 +4,8 @@
 // профиль = { id, name, created (день), mix: {k: разделы, lv: уровни, n},
 //             topics: { id темы: {n, ok, st, m, t} }, days: { 'ГГГГ-ММ-ДД': {n, ok, s, m: [темы], tp: [темы]} },
 //             mixes: [{d, n, ok, k, lv}], run: незаконченный микс или null,
-//             cloud: подключение к облаку (36-cloud.js; нет — не подключён), imp: правда, если вставляли код NEG1 или подключались раньше }
+//             cloud: подключение к облаку (36-cloud.js; нет — не подключён), left: номер аккаунта, из которого прогресс (34-accounts.js;
+//             есть, только если сейчас не подключён), off: отключённое подключение (счёт устройства продолжается), imp: правда, если вставляли код NEG1 или подключались раньше }
 //   n — ответов, ok — верных, st — верных подряд, m — день освоения (номер дня, 0 — не освоена), t — время последнего ответа (минуты)
 const APP = { key: 'neg:', master: 7, dbv: 1 };
 const MASTER_N = APP.master;
@@ -57,6 +58,9 @@ function sanitizeProfile(p) {
   if (out.run) { if (!Array.isArray(out.run.k)) out.run.k = KIND_IDS.slice(); if (!Array.isArray(out.run.lv)) out.run.lv = [1, 2, 3, 4]; if (!Array.isArray(out.run.wrong)) out.run.wrong = []; }
   const cloud = sanitizeCloud(p.cloud);
   if (cloud) out.cloud = cloud;
+  else if (ACCS.includes(p.left)) out.left = p.left;
+  const off = cloud ? null : sanitizeOff(p.off);
+  if (off) out.off = off;
   if (p.imp) out.imp = true;
   return out;
 }
