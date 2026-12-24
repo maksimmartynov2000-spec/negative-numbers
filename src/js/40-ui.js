@@ -248,7 +248,8 @@ function viewMix() {
   const pool = mixPool(p, m);
   if (!pool.length) h += '<div class="warn">' + (!m.k.length || !m.lv.length ? 'Выберите хотя бы один раздел и один уровень.' : 'Для такого выбора нет заданий: включите ещё раздел или уровень.') + '</div>';
   else h += '<p class="small" style="margin:0 4px">В миксе ' + pool.length + ' ' + plural(pool.length, 'тема', 'темы', 'тем') + ' — задания вперемешку.</p>';
-  h += '<button type="button" class="btn primary big wide" data-act="mixstart"' + (pool.length ? '' : ' disabled') + '>' + (p.run ? 'Начать новый микс' : 'Начать') + '</button>';
+  // «Начать» закреплена над нижней панелью; есть незаконченный микс — на виду «Продолжить», а эта — на своём месте
+  h += '<div' + (p.run ? '' : ' class="dock"') + '><button type="button" class="btn primary big wide" data-act="mixstart"' + (pool.length ? '' : ' disabled') + '>' + (p.run ? 'Начать новый микс' : 'Начать') + '</button></div>';
   if (p.mixes.length) {
     h += '<section class="card"><h3>Прошлые миксы</h3><div class="mixlist">' + p.mixes.slice().reverse().map((x) => '<div><span>' + dayText(dayFromNum(x.d)) + ' · ' + tasksWord(x.n) + '</span><b>' + x.ok + ' из ' + x.n + '</b></div>').join('') + '</div></section>';
   }

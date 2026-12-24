@@ -201,6 +201,9 @@ sup{font-size:.62em;line-height:0;vertical-align:.75em;margin-left:.03em}
 .stepper{display:flex;align-items:center;gap:10px;margin-top:10px}
 .stepper .btn{width:54px;height:54px;padding:0;font-size:26px;font-weight:500}
 .stepper output{min-width:3ch;text-align:center;font-size:30px;font-family:var(--f-display);font-weight:600;font-variant-numeric:tabular-nums}
+.dock{position:sticky;bottom:calc(10px + var(--tab-h));z-index:5}
+.dock::before{content:"";position:absolute;inset:-14px -4px -10px;z-index:-1;background:linear-gradient(transparent,var(--paper) 14px);pointer-events:none}
+.dock .btn:disabled{opacity:1;color:var(--faint);background:var(--chip);border-color:var(--line)}
 .warn{background:var(--amber-soft);color:var(--amber-ink);border-radius:10px;padding:10px 12px;font-size:15px}
 .mixlist{display:flex;flex-direction:column;gap:6px;margin-top:8px}
 .mixlist div{display:flex;justify-content:space-between;gap:10px;font-size:15px;border-bottom:1px solid var(--grid);padding:4px 0}
