@@ -88,6 +88,7 @@ async function splashOk(ok, page, L, w, h) {
 }
 
 async function layoutOk(ok, page, label, w) {
+  await page.evaluate(() => { const s = document.getElementById('sheet'); return s && Promise.all(s.getAnimations().map((a) => a.finished.catch(() => {}))).then(() => {}); }); // окно выехало: на ходу размеры дробные
   const r = await page.evaluate(() => {
     const sw = document.documentElement.scrollWidth;
     const small = [...document.querySelectorAll('body *')].filter((el) => {
@@ -495,6 +496,7 @@ section('обновление: свой экран', async (T, browser, ok) => {
   for (let i = 0; i < 2; i++) { await page.click('.opt[data-opt="0"]'); await page.click('#bNext'); }
   await next('середина микса');
   for (let i = 2; i < 5; i++) { await page.click('.opt[data-opt="1"]'); if (i < 4) await page.click('#bNext'); }
+  await still(page); // «Дальше» подъезжает плавно — запоминаем прокрутку, когда она остановилась
   await next('последний ответ микса');
   await page.click('#bNext');
   await next('итог микса', async () => { ok(await page.isVisible('.score') && await page.evaluate(() => window.__app.me().mixes.length === 1), 'микс записан один раз'); });
