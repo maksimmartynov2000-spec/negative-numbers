@@ -6,6 +6,7 @@ const $ = (s, r) => (r || document).querySelector(s);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const UI = { tab: 'prog', view: null, topic: null, task: null, answered: null, shownAt: 0, recent: [], sheet: null, mixRes: null, sharing: false, linking: false, sample: {} };
 
+const calm = () => !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
 let toastTm = 0;
 function toast(text, ms) {
   const el = $('#toast');
@@ -61,6 +62,7 @@ function show() {
   setBar();
   const p = me();
   const app = $('#app');
+  document.documentElement.classList.toggle('train', !!p && (UI.view === 'topic' || UI.view === 'mixrun'));
   if (!p) app.innerHTML = viewStart();
   else if (UI.view === 'topic' || UI.view === 'mixrun') app.innerHTML = viewTrain();
   else if (UI.view === 'mixres') app.innerHTML = viewMixRes();
@@ -151,19 +153,20 @@ function newTask() {
 function viewTrain() {
   const p = me(), t = UI.task, mix = UI.view === 'mixrun';
   const topic = TOPIC[t.topic];
-  let h = '';
+  // два блока: условие (.tq) и ответы (.ta) — телефон боком показывает их рядом; порядок в разметке — порядок чтения
+  let h = '<div class="tq">';
   if (mix) {
     const run = p.run;
     const i = Math.min(run.i + (UI.answered ? 0 : 1), run.n);
-    h += '<div class="tmeta"><span>Задание ' + i + ' из ' + run.n + '</span><span>' + esc(levelName(topic.lv)) + ' · ' + esc(topic.t) + '</span></div><div class="bar"><i style="width:' + pct(run.i, run.n) + '%"></i></div>';
+    h += '<div class="tmeta mixm"><span>Задание ' + i + ' из ' + run.n + '</span><span>' + esc(levelName(topic.lv)) + ' · ' + esc(topic.t) + '</span></div><div class="bar"><i style="width:' + pct(run.i, run.n) + '%"></i></div>';
   } else {
     const r = p.topics[t.topic] || { st: 0, m: 0 };
     h += '<div class="tmeta"><span>' + esc(levelName(topic.lv)) + '</span>' + (r.m ? '<span class="pill g">освоено · подряд ' + r.st + '</span>' : dots(Math.min(r.st, MASTER_N), true)) + '</div>';
   }
   h += '<section class="card qcard">' + (t.story ? '<div class="story" lang="en">' + esc(t.story) + '</div>' : '<div class="qtext" lang="en">' + esc(t.q) + '</div>')
     + (t.x ? '<div class="mxwrap"><div class="mx">' + t.x + '</div></div>' : '')
-    + (t.x2 ? '<div class="qx2">' + t.x2 + '</div>' : '') + '</section>';
-  h += '<div class="opts' + (t.wide ? ' wide' : '') + '">' + t.opts.map((x, i) => {
+    + (t.x2 ? '<div class="qx2" lang="en">' + t.x2 + '</div>' : '') + '</section></div>';
+  h += '<div class="ta"><div class="opts' + (t.wide ? ' wide' : '') + '">' + t.opts.map((x, i) => {
     let cls = 'opt';
     if (UI.answered) { if (x.ok) cls += ' right'; else if (UI.answered.i === i) cls += ' wrong'; }
     return '<button type="button" class="' + cls + '" data-opt="' + i + '"' + (UI.answered ? ' disabled' : '') + '><span class="k">' + (i + 1) + '</span><span class="ov">' + x.h + '</span></button>';
@@ -183,7 +186,7 @@ function viewTrain() {
     } else h += '<button type="button" class="btn primary big wide" data-act="next" id="bNext">Дальше</button>';
     h += '</div>';
   }
-  return h;
+  return h + '</div>';
 }
 // следующая неосвоенная тема по порядку программы (сначала после текущей, потом с начала)
 function nextTopic(id) {
@@ -209,8 +212,8 @@ function answer(i) {
   UI.answered = { i, ok: x.ok, mastered: res.mastered && UI.view === 'topic', st: p.topics[t.topic].st, prevSt, wasMastered };
   show();
   const nb = $('#bNext'); if (nb) nb.focus({ preventScroll: true });
-  // прокрутить к результату, чтобы кнопка «Дальше» была видна на телефоне
-  const fb = $('.fb'); if (fb && fb.getBoundingClientRect().bottom > window.innerHeight - 20) fb.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  // «Дальше» — на экране целиком: прокрутить ровно настолько, сколько не хватает (отступ — scroll-margin у .next)
+  const nx = $('.next'); if (nx) nx.scrollIntoView({ block: 'nearest', behavior: calm() ? 'auto' : 'smooth' });
 }
 function nextStep() {
   const p = me();

@@ -22,7 +22,7 @@
   --line:#2A303A; --grid:#242A33; --chip:#222730;
   --ok:#6FCB9B; --ok-soft:#17302A; --bad:#F09A90; --bad-soft:#3A2220; --amber:#E3A94B; --amber-ink:#E9BC6C; --amber-soft:#352A14;
   --on-accent:#101722; --veil:rgba(0,0,0,.6); --shadow-up:0 10px 30px rgba(0,0,0,.5); color-scheme:dark}
-html.notab{--tab-h:0px}
+html.notab{--tab-h:env(safe-area-inset-bottom)}
 
 *{box-sizing:border-box}
 /* открыто окно — страница под ним стоит; --sbw — ширина пропавшей полосы прокрутки (на компьютере), чтобы ничего не сдвигалось */
@@ -43,8 +43,8 @@ main{display:flex;flex-direction:column;gap:14px}
 .appbar.sc{border-bottom-color:var(--line)}
 .ab-back{width:44px;height:44px;border-radius:10px;border:1px solid var(--line);background:var(--card);display:grid;place-items:center;color:var(--accent-ink);margin-left:-4px;margin-right:6px;cursor:pointer;flex:0 0 auto}
 .ab-back:active{background:var(--accent-soft)}
-.ab-title{flex:1;min-width:0;font-weight:600;font-size:17px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-html.isroot .ab-title{font-family:var(--f-display);font-size:25px;letter-spacing:-.005em}
+.ab-title{flex:1;min-width:0;font-weight:600;font-size:17px;line-height:1.2;max-height:2.4em;overflow:hidden;text-wrap:balance}
+html.isroot .ab-title{white-space:nowrap;text-overflow:ellipsis;font-family:var(--f-display);font-size:25px;letter-spacing:-.005em}
 .tools{display:flex;gap:6px;align-items:center;flex:0 0 auto}
 .tgl{border:1px solid var(--line);background:var(--card);border-radius:10px;padding:6px 14px;font-size:15px;font-weight:600;cursor:pointer;min-height:44px;color:var(--accent-ink)}
 .tgl:active{background:var(--accent-soft)}
@@ -127,7 +127,15 @@ sup{font-size:.62em;line-height:0;vertical-align:.75em;margin-left:.03em}
 .dots.big i{width:13px;height:13px}
 
 /* ---------- задание ---------- */
-.tmeta{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;font-size:14.5px;color:var(--muted)}
+.tq,.ta{display:flex;flex-direction:column;gap:14px;min-width:0}
+/* строка над заданием всегда одной высоты: точки, «освоено» и длинное название темы не сдвигают карточку */
+.tmeta{display:flex;align-items:center;justify-content:space-between;gap:0 10px;font-size:14.5px;line-height:21px;color:var(--muted)}
+.tmeta>:last-child{min-height:24px}
+.tmeta>.dots{align-items:center}
+@media (max-width:699px),(orientation:landscape) and (max-height:520px){
+  .tmeta{flex-direction:column;align-items:flex-start}
+  .tmeta.mixm>:last-child{min-height:42px}
+}
 .qcard{display:flex;flex-direction:column;align-items:center;gap:10px;padding:20px 16px}
 .qtext{font-size:18px;font-weight:600;text-align:center;line-height:1.35}
 .qx2{font-size:21px;color:var(--ink);text-align:center}
@@ -149,9 +157,40 @@ sup{font-size:.62em;line-height:0;vertical-align:.75em;margin-left:.03em}
 .fb.no{background:var(--bad-soft);color:var(--bad)}
 .fb.star{background:var(--amber-soft);color:var(--amber-ink)}
 .fb b{font-weight:700}
-.next{display:flex;flex-direction:column;gap:8px}
+.next{display:flex;flex-direction:column;gap:8px;scroll-margin-bottom:calc(16px + env(safe-area-inset-bottom))}
 .bar{height:8px;background:var(--grid);border-radius:99px;overflow:hidden}
 .bar>i{display:block;height:100%;background:var(--accent-ink);border-radius:99px;transition:width .2s}
+
+/* планшет и компьютер: задание крупнее */
+@media (min-width:700px) and (min-height:600px){
+  .tq,.ta{gap:18px}
+  .tmeta{font-size:16px}
+  .qcard{padding:32px 24px;gap:16px}
+  .qcard .qtext{font-size:23px}
+  .qcard .mx{font-size:42px}
+  .qcard .qx2{font-size:19px}
+  .opts{gap:14px}
+  .opt{min-height:104px;font-size:27px}
+  .opts.wide .opt{font-size:25px}
+  .opt .k{font-size:14px;left:12px;top:10px}
+  .ta .fb{font-size:19px;padding:16px 18px}
+  .ta .btn.big{min-height:62px;font-size:20px}
+}
+/* телефон боком: условие слева, ответы справа — всё на одном экране */
+@media (orientation:landscape) and (max-height:520px) and (min-width:560px){
+  html.train{--page-w:920px}
+  .appbar{min-height:48px;padding-top:calc(2px + env(safe-area-inset-top));padding-bottom:2px}
+  html.train .page{padding-top:2px;padding-bottom:calc(10px + var(--tab-h))}
+  html.train main{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:16px;align-items:start}
+  .tq,.ta{gap:8px}
+  .qcard{padding:14px 12px;gap:8px}
+  .opts,.opts.wide{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  .opt{min-height:54px;padding:1px 8px 1px 24px;font-size:19px}
+  .opt .k{left:8px;top:5px}
+  .ta .fb{padding:7px 12px;font-size:15px;line-height:1.35}
+  .ta .next{flex-direction:row}
+  .ta .next .btn{min-height:46px;font-size:16px;padding:4px 12px;line-height:1.2}
+}
 
 /* ---------- микс ---------- */
 .stepper{display:flex;align-items:center;gap:10px;margin-top:10px}
