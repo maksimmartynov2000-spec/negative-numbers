@@ -5,6 +5,7 @@
 // Запуск: node tools/check.js            всё (разделы идут одновременно, около минуты)
 //         node tools/check.js quick      вид — только iPhone 15 и iPad Pro 11
 //         node tools/check.js обновление только разделы, в названии которых есть это слово
+//         BASE=origin/ветка node tools/check.js   номер версии сверить не с main, а с этой веткой (PR поверх другого PR)
 //         -v — показать и то, что прошло
 const { chromium } = require('playwright');
 const { execFileSync } = require('child_process');
@@ -155,14 +156,15 @@ section('файлы и версия', async (T, browser, ok) => {
   const verOf = (html) => Number(((html || '').match(RX_VER) || [])[1]) || 0;
   const rawVer = (PAGE.match(RX_VER) || [])[1];
   ok(/^[1-9]\d*$/.test(rawVer || ''), `номер версии — целое число (${rawVer})`);
-  const base = git('merge-base', 'origin/main', 'HEAD');
-  if (!base) { console.log('  – версия: сравнить с main не с чем (нет origin/main)'); return; }
+  const MAIN = process.env.BASE || 'origin/main'; // PR поверх ещё не смерженного PR: BASE=origin/его-ветка
+  const base = git('merge-base', MAIN, 'HEAD');
+  if (!base) { console.log('  – версия: сравнить с main не с чем (нет ' + MAIN + ')'); return; }
   const bare = (t) => (t || '').replace(RX_META, '$1').replace(RX_BUILD, '$1').replace(/<meta name="app-version"[^>]*>\n?/, '').trimEnd();
   const names = (git('diff', '--name-only', base) || '').split('\n').concat(repo.filter((f) => git('cat-file', '-e', base + ':' + f) === null));
   const changed = names.some((f) => f === 'index.html' || f === 'sw.js'
     ? bare(git('show', base + ':' + f)) !== bare(fs.existsSync(path.join(ROOT, f)) ? fs.readFileSync(path.join(ROOT, f), 'utf8') : '')
     : f && !NOT_SITE.some((rx) => rx.test(f)));
-  const was = verOf(git('show', base + ':index.html')), main = verOf(git('show', 'origin/main:index.html'));
+  const was = verOf(git('show', base + ':index.html')), main = verOf(git('show', MAIN + ':index.html'));
   if (!main) ok(VER === 4, 'в main номера ещё нет: первая версия с номером — четвёртая');
   else if (!changed) ok(VER === was, `приложение не менялось — номер прежний (${was})`);
   else ok(VER === main + 1, `приложение изменилось — номер на 1 больше, чем в main (${main} → ${main + 1})`);
@@ -528,6 +530,17 @@ section('обновление: свой экран', async (T, browser, ok) => {
     return out;
   });
   ok(r.every((x) => x === null), 'незнакомый экран пропускается ' + r.join(', '));
+  // задание, составленное версией 5 (таких новая уже не даёт), открывается как было, с ответом и без
+  const old = await page.evaluate(() => {
+    const opts = [['−4', true], ['8', false], ['4', false], ['−8', false], ['5', false], ['−3', false]].map(([h, ok]) => ({ h, ok }));
+    const lift = { topic: 15, q: '', x: '', story: 'A lift is on floor 2. It goes down 6 floors. Which floor is it on now?', opts, chk: { t: 'word' }, key: 'lift' };
+    const chain = { topic: 5, q: 'Work out', x: '18 + 10 − 17 + 10', opts: [['21', true], ['1', false], ['55', false], ['−55', false], ['−21', false], ['19', false]].map(([h, ok]) => ({ h, ok })), chk: { t: 'num' }, key: 'chain' };
+    return [[lift, null], [chain, { i: 0, ok: true, st: 1 }]].map(([task, answered]) => {
+      window.appScreen.restore({ who: window.__app.db().cur, tab: 'prog', view: 'topic', topic: task.topic, task, answered, ago: 0, recent: [], mixRes: null, me: false });
+      return document.querySelector('.qcard').textContent.includes(task.story || task.x) && document.querySelectorAll('.opt').length === 6 && !!document.querySelector('.opt.right') === !!answered;
+    });
+  });
+  ok(old.every(Boolean), 'задания прежней версии открываются ' + old.join(', '));
   ok(errs.length === 0, 'без ошибок JS ' + errs.join('; '));
   await ctx.close();
 });
