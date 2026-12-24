@@ -7,10 +7,15 @@ const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
 const UI = { tab: 'prog', view: null, topic: null, task: null, answered: null, shownAt: 0, recent: [], sheet: null, mixRes: null, sharing: false, linking: false, sample: {} };
 
 const calm = () => !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
+// Короткая анимация уже нарисованного: ничего не ждёт и нажатиям не мешает. При «уменьшении движения» — ничего.
+function anim(el, frames, ms) { if (el && el.animate && !calm()) el.animate(frames, { duration: ms || 160, easing: 'cubic-bezier(.2,.7,.3,1)' }); }
+const RISE = [{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }];
+const enter = () => anim($('#app'), [{ opacity: 0.35 }, { opacity: 1 }]); // новый экран
 let toastTm = 0;
 function toast(text, ms) {
   const el = $('#toast');
   el.textContent = text; el.hidden = false;
+  anim(el, [{ opacity: 0 }, { opacity: 1 }]);
   clearTimeout(toastTm);
   toastTm = setTimeout(() => { el.hidden = true; }, ms || 2600);
 }
@@ -80,7 +85,7 @@ function dayTurn() {
   if (document.visibilityState !== 'visible' || UI.day === dayKey() || !me() || UI.view || UI.tab !== 'prog') return;
   const y = window.scrollY; show(); window.scrollTo(0, y);
 }
-function go(patch) { Object.assign(UI, patch); show(); window.scrollTo(0, 0); }
+function go(patch) { Object.assign(UI, patch); show(); window.scrollTo(0, 0); enter(); }
 
 // ---------- первое открытие ----------
 function viewStart() {
@@ -212,6 +217,12 @@ function answer(i) {
   UI.answered = { i, ok: x.ok, mastered: res.mastered && UI.view === 'topic', st: p.topics[t.topic].st, prevSt, wasMastered };
   show();
   const nb = $('#bNext'); if (nb) nb.focus({ preventScroll: true });
+  // результат мягко появляется, новая точка серии заполняется, полоса микса доезжает
+  document.querySelectorAll('.ta .fb, .ta .next').forEach((el) => anim(el, RISE));
+  document.querySelectorAll('.opt.right, .opt.wrong').forEach((el) => anim(el, [{ opacity: 0.5 }, { opacity: 1 }]));
+  if (x.ok) anim([...document.querySelectorAll('.tmeta .dots i.on')].pop(), [{ transform: 'scale(.3)' }, { transform: 'scale(1.35)', offset: 0.6 }, { transform: 'none' }], 200);
+  const run = UI.view === 'mixrun' && p.run;
+  if (run) anim($('.bar>i'), [{ transform: 'scaleX(' + (run.i - 1) / run.i + ')' }, { transform: 'none' }], 200);
   // «Дальше» — на экране целиком: прокрутить ровно настолько, сколько не хватает (отступ — scroll-margin у .next)
   const nx = $('.next'); if (nx) nx.scrollIntoView({ block: 'nearest', behavior: calm() ? 'auto' : 'smooth' });
 }
@@ -220,8 +231,7 @@ function nextStep() {
   if (UI.view === 'mixrun') {
     if (!p.run || mixDone(p.run)) { finishMix(); return; }
   }
-  newTask();
-  show(); window.scrollTo(0, 0);
+  newTask(); go();
 }
 
 // ---------- «Микс» ----------
@@ -259,7 +269,7 @@ function startMix() {
   const p = me();
   p.run = { n: p.mix.n, i: 0, ok: 0, k: p.mix.k.slice(), lv: p.mix.lv.slice(), wrong: [], last: 0 };
   saveDb();
-  UI.view = 'mixrun'; newTask(); show(); window.scrollTo(0, 0);
+  UI.view = 'mixrun'; newTask(); go();
 }
 function finishMix() {
   const p = me(), run = p.run;
@@ -283,6 +293,7 @@ function viewMixRes() {
 
 // ---------- окна ----------
 function openSheet(kind, data) {
+  const opened = !UI.sheet; // окно поверх окна только меняет содержимое
   UI.sheet = { kind, data: data || {} };
   $('#veil').hidden = false;
   const root = document.documentElement;
@@ -292,8 +303,24 @@ function openSheet(kind, data) {
   el.hidden = false;
   el.innerHTML = sheetHtml();
   el.scrollTop = 0;
+  if (!opened) return;
+  anim($('#veil'), [{ opacity: 0 }, { opacity: 1 }]);
+  if (kind !== 'paste') anim(el, [{ transform: 'translate(-50%,100%)' }, { transform: 'translate(-50%,0)' }], 200); // в «Вставить код» сразу поле ввода: под клавиатурой окно не двигаем
 }
-function closeSheet() { UI.sheet = null; document.documentElement.classList.remove('lock'); $('#veil').hidden = true; $('#sheet').hidden = true; $('#sheet').innerHTML = ''; }
+// Окно закрывается сразу, а уезжает его снимок: он без номеров и кнопок для программы, нажатия проходят сквозь него
+function sheetGhost() {
+  const el = $('#sheet'), veil = $('#veil');
+  if (el.hidden || calm() || !el.animate) return;
+  for (const [src, to] of [[veil, { opacity: 0 }], [el, { transform: 'translate(-50%,100%)' }]]) {
+    const g = src.cloneNode(true), y = src.scrollTop;
+    [g, ...g.querySelectorAll('[id]')].forEach((x) => x.removeAttribute('id'));
+    g.inert = true; g.setAttribute('aria-hidden', 'true'); g.classList.add('sheet-out');
+    document.body.appendChild(g); g.scrollTop = y;
+    g.animate([{}, to], { duration: 160, easing: 'ease-in', fill: 'forwards' });
+    setTimeout(() => g.remove(), 160);
+  }
+}
+function closeSheet() { UI.sheet = null; document.documentElement.classList.remove('lock'); sheetGhost(); $('#veil').hidden = true; $('#sheet').hidden = true; $('#sheet').innerHTML = ''; }
 function refreshSheet() { if (UI.sheet) $('#sheet').innerHTML = sheetHtml(); }
 const sheetHead = (title) => '<div class="sh-head"><h2>' + title + '</h2><button type="button" class="sh-x" data-act="close" aria-label="Закрыть">✕</button></div>';
 function sheetHtml() {
@@ -449,7 +476,7 @@ function onClick(e) {
   if (b.dataset.tab) { if (UI.tab !== b.dataset.tab) go({ tab: b.dataset.tab, view: null }); return; }
   if (b.dataset.opt !== undefined) { answer(+b.dataset.opt); return; }
   if (b.dataset.topic) {
-    UI.topic = +b.dataset.topic; UI.view = 'topic'; UI.recent = []; newTask(); show(); window.scrollTo(0, 0); return;
+    UI.topic = +b.dataset.topic; UI.view = 'topic'; UI.recent = []; newTask(); go(); return;
   }
   if (b.dataset.mk) { const k = b.dataset.mk; p.mix.k = p.mix.k.includes(k) ? p.mix.k.filter((x) => x !== k) : p.mix.k.concat(k); saveDb(); const y = window.scrollY; show(); window.scrollTo(0, y); return; }
   if (b.dataset.ml) { const l = +b.dataset.ml; p.mix.lv = p.mix.lv.includes(l) ? p.mix.lv.filter((x) => x !== l) : p.mix.lv.concat(l).sort(); saveDb(); const y = window.scrollY; show(); window.scrollTo(0, y); return; }
@@ -461,11 +488,11 @@ function onClick(e) {
       addProfile(name); go({ tab: 'prog', view: null }); return;
     }
     case 'next': nextStep(); return;
-    case 'goto': UI.topic = +b.dataset.id; UI.recent = []; newTask(); show(); window.scrollTo(0, 0); return;
+    case 'goto': UI.topic = +b.dataset.id; UI.recent = []; newTask(); go(); return;
     case 'back': go({ view: null, task: null, answered: null, mixRes: null }); return;
     case 'mixn': p.mix.n = Math.min(100, Math.max(5, p.mix.n + +b.dataset.d)); saveDb(); { const y = window.scrollY; show(); window.scrollTo(0, y); } return;
     case 'mixstart': startMix(); return;
-    case 'mixgo': if (mixDone(p.run)) { finishMix(); return; } UI.view = 'mixrun'; newTask(); show(); window.scrollTo(0, 0); return;
+    case 'mixgo': if (mixDone(p.run)) { finishMix(); return; } UI.view = 'mixrun'; newTask(); go(); return;
     case 'mixdrop': finishMix(); return;
     case 'share': shareProgress(); return;
     case 'paste': openSheet('paste'); setTimeout(() => { const t = $('#inCode'); if (t) t.focus(); }, 50); return;
