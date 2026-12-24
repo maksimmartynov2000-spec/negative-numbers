@@ -194,6 +194,9 @@ function boot() {
   const p = me();
   if (p && p.run) UI.tab = 'mix';
   show();
+  document.addEventListener('visibilitychange', dayTurn);
+  window.addEventListener('pageshow', dayTurn);
+  setInterval(dayTurn, 30000); // полночь, пока приложение на экране
   cloudStart(); // раньше updStart: при сворачивании сначала отправить прогресс, потом обновляться
   updStart();
   if (saveFail) afterSplash(() => toast('Не получается сохранять прогресс: возможно, включён частный режим браузера', 6000));

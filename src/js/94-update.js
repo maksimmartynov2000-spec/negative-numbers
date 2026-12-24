@@ -113,13 +113,14 @@ window.appScreen = {
     if (!p || !s || s.who !== DB.cur) return;
     if (s.tab === 'prog' || s.tab === 'mix') UI.tab = s.tab;
     if (Array.isArray(s.recent)) UI.recent = s.recent.filter((x) => typeof x === 'string');
-    if ((s.view === 'topic' && TOPIC[s.topic]) || (s.view === 'mixrun' && p.run)) {
+    // версия 4 могла открыть лишнее задание законченного микса: его не возвращаем, итог — со вкладки «Микс»
+    if (s.view === 'mixrun' && mixDone(p.run) && !s.answered) { UI.view = null; UI.tab = 'mix'; } else if ((s.view === 'topic' && TOPIC[s.topic]) || (s.view === 'mixrun' && p.run)) {
       UI.view = s.view; UI.topic = s.topic;
       if (taskOk(s.task) && (s.view === 'mixrun' || s.task.topic === s.topic)) {
         UI.task = s.task;
         UI.answered = s.answered && s.task.opts[s.answered.i] ? s.answered : null;
         UI.shownAt = Date.now() - Math.max(0, +s.ago || 0);
-      } else if (s.view === 'mixrun' && p.run.i >= p.run.n) UI.view = null; // ответы кончились — итог откроется со вкладки «Микс»
+      } else if (s.view === 'mixrun' && mixDone(p.run)) UI.view = null; // ответы кончились — итог откроется со вкладки «Микс»
       else newTask();
     } else if (s.view === 'mixres' && mixResOk(s.mixRes)) { UI.view = 'mixres'; UI.mixRes = s.mixRes; }
     show();

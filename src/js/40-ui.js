@@ -57,6 +57,7 @@ function setBar() {
   document.querySelectorAll('.tab').forEach((b) => b.classList.toggle('on', b.dataset.tab === UI.tab));
 }
 function show() {
+  UI.day = dayKey();
   setBar();
   const p = me();
   const app = $('#app');
@@ -71,6 +72,11 @@ function fitOptions() {
   const box = $('.opts');
   if (!box || box.classList.contains('wide')) return;
   if ([...box.querySelectorAll('.opt')].some((b) => b.scrollWidth > b.clientWidth + 1)) { box.classList.add('wide'); if (UI.task) UI.task.wide = true; }
+}
+// приложение не закрывали, а день сменился: «Сегодня» — уже за новый день (вызывает boot)
+function dayTurn() {
+  if (document.visibilityState !== 'visible' || UI.day === dayKey() || !me() || UI.view || UI.tab !== 'prog') return;
+  const y = window.scrollY; show(); window.scrollTo(0, y);
 }
 function go(patch) { Object.assign(UI, patch); show(); window.scrollTo(0, 0); }
 
@@ -168,7 +174,7 @@ function viewTrain() {
     else if (a.ok) h += '<div class="fb ok"><b>Верно!</b>' + (!mix && !a.wasMastered ? ' Подряд: ' + Math.min(a.st, MASTER_N) + ' из ' + MASTER_N + '.' : '') + '</div>';
     else h += '<div class="fb no"><b>Неверно.</b> Правильный ответ отмечен зелёным.' + (!mix && !a.wasMastered && a.prevSt ? ' Серия начинается заново.' : '') + '</div>';
     h += '<div class="next">';
-    if (mix) h += '<button type="button" class="btn primary big wide" data-act="next" id="bNext">' + (p.run && p.run.i >= p.run.n ? 'Итог' : 'Дальше') + '</button>';
+    if (mix) h += '<button type="button" class="btn primary big wide" data-act="next" id="bNext">' + (mixDone(p.run) ? 'Итог' : 'Дальше') + '</button>';
     else if (a.mastered) {
       const nx = nextTopic(UI.topic);
       if (nx) h += '<button type="button" class="btn primary big wide" data-act="goto" data-id="' + nx.id + '" id="bNext">Следующая тема: ' + esc(nx.t) + '</button>';
@@ -208,13 +214,15 @@ function answer(i) {
 function nextStep() {
   const p = me();
   if (UI.view === 'mixrun') {
-    if (!p.run || p.run.i >= p.run.n) { finishMix(); return; }
+    if (!p.run || mixDone(p.run)) { finishMix(); return; }
   }
   newTask();
   show(); window.scrollTo(0, 0);
 }
 
 // ---------- «Микс» ----------
+// Все ответы даны, итог ещё не открыт. До версии 5 «Продолжить» здесь давало лишнее задание: решено 6 из 5 — такой микс тоже закончен.
+const mixDone = (run) => !!run && run.i >= run.n;
 function mixPool(p, cfg) {
   const o = optsFor(p, cfg.k);
   return TOPICS.filter((t) => cfg.lv.includes(t.lv) && topicOn(t, o));
@@ -223,7 +231,7 @@ function viewMix() {
   const p = me(), m = p.mix;
   let h = '';
   if (p.run) {
-    h += '<section class="card"><h2>Незаконченный микс</h2><p>Решено ' + p.run.i + ' из ' + p.run.n + ', верно ' + p.run.ok + '.</p>'
+    h += '<section class="card"><h2>Незаконченный микс</h2><p>Решено ' + p.run.i + ' из ' + Math.max(p.run.n, p.run.i) + ', верно ' + p.run.ok + '.</p>'
       + '<div class="next" style="margin-top:12px"><button type="button" class="btn primary big wide" data-act="mixgo">Продолжить</button>'
       + '<button type="button" class="btn ghost wide danger" data-act="mixdrop">Закончить и посмотреть итог</button></div></section>';
   }
@@ -292,7 +300,7 @@ function sheetHtml() {
     if (!p.cloud) h += '<div class="card"><h3>Прогресс</h3><p>Прогресс хранится только на этом устройстве. Отправляйте его репетитору — код можно вставить на другом устройстве и продолжить.</p>' + btns;
     h += cloudCard(p, s.data);
     const list = profileList();
-    h += '<div class="card"><h3>Ученики на этом устройстве</h3><div class="plist" style="margin-top:10px">' + list.map((x) => '<button type="button" class="btn wide" data-act="switch" data-id="' + x.id + '"><span>' + esc(x.name) + '</span>' + (x.id === p.id ? '<span class="pill g">сейчас</span>' : '<span class="small">' + totals(x).n + ' заданий</span>') + '</button>').join('') + '</div>'
+    h += '<div class="card"><h3>Ученики на этом устройстве</h3><div class="plist" style="margin-top:10px">' + list.map((x) => '<button type="button" class="btn wide" data-act="switch" data-id="' + x.id + '"><span>' + esc(x.name) + '</span>' + (x.id === p.id ? '<span class="pill g">сейчас</span>' : '<span class="small">' + tasksWord(totals(x).n) + '</span>') + '</button>').join('') + '</div>'
       + (s.data.add ? '<div class="row" style="margin-top:10px"><input class="text" id="inNew" type="text" maxlength="40" placeholder="Имя ученика" style="flex:1"><button type="button" class="btn primary" data-act="addok">Добавить</button></div>'
         : s.data.rename ? '<div class="row" style="margin-top:10px"><input class="text" id="inRen" type="text" maxlength="40" value="' + esc(p.name) + '" style="flex:1"><button type="button" class="btn primary" data-act="renok">Сохранить</button></div>'
           : '<div class="row" style="margin-top:8px"><button type="button" class="btn ghost" data-act="add">+ Добавить ученика</button><button type="button" class="btn ghost" data-act="rename">Изменить имя</button></div>') + '</div>';
@@ -438,7 +446,7 @@ function onClick(e) {
     case 'back': go({ view: null, task: null, answered: null, mixRes: null }); return;
     case 'mixn': p.mix.n = Math.min(100, Math.max(5, p.mix.n + +b.dataset.d)); saveDb(); { const y = window.scrollY; show(); window.scrollTo(0, y); } return;
     case 'mixstart': startMix(); return;
-    case 'mixgo': UI.view = 'mixrun'; newTask(); show(); window.scrollTo(0, 0); return;
+    case 'mixgo': if (mixDone(p.run)) { finishMix(); return; } UI.view = 'mixrun'; newTask(); show(); window.scrollTo(0, 0); return;
     case 'mixdrop': finishMix(); return;
     case 'share': shareProgress(); return;
     case 'paste': openSheet('paste'); setTimeout(() => { const t = $('#inCode'); if (t) t.focus(); }, 50); return;
