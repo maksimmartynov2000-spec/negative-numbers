@@ -268,12 +268,14 @@ function cloudPlan(p, code, acc) {
 // Прочитать аккаунт, ничего в него не записывая
 const cloudRead = (c) => cloudPost(cloudBody(Object.assign({}, c, { own: emptySlice(), base: null, paste: null })));
 const linkErr = (e) => (e === 'net' ? 'Нет связи с облаком. Код не сохранён — попробуйте, когда будет интернет.' : CLOUD_ERR[e] || 'Облако сейчас не отвечает. Попробуйте позже.');
+const CODE_BAD = 'В личном коде 8 букв и цифр, например ABCD-2345. Букв O, I, L и цифр 0, 1 в нём не бывает.';
+const isProgressCode = (text) => /NEG1\./i.test(text);
 const LINK_FAIL = 'Не получилось подключить. Попробуйте ещё раз.';
 
 // Подключить профиль к аккаунту кода. Код сохраняется, только когда сервер его принял. → '' или текст ошибки
 async function cloudLink(p, text, acc) {
   const code = normCloudCode(text);
-  if (!code) return 'В личном коде 8 букв и цифр, например ABCD-2345. Букв O, I, L и цифр 0, 1 в нём не бывает.';
+  if (!code) return isProgressCode(text) ? ENTRY_T.isProgress : CODE_BAD;
   acc = acc || ACC_OLD;
   const plan = cloudPlan(p, code, acc), was = p.cloud;
   if (plan === 'taken') return ACC_T.errTaken(cloudTwin(code, acc, p).name, acc);

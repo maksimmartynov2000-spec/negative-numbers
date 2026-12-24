@@ -68,7 +68,7 @@ function show() {
   const p = me();
   const app = $('#app');
   document.documentElement.classList.toggle('train', !!p && (UI.view === 'topic' || UI.view === 'mixrun'));
-  if (!p) app.innerHTML = viewStart();
+  if (!p) app.innerHTML = viewEntry(); // вход — 42-entry.js
   else if (UI.view === 'topic' || UI.view === 'mixrun') app.innerHTML = viewTrain();
   else if (UI.view === 'mixres') app.innerHTML = viewMixRes();
   else app.innerHTML = UI.tab === 'mix' ? viewMix() : viewProg();
@@ -101,19 +101,6 @@ function dayTurn() {
 }
 function go(patch) { Object.assign(UI, patch); show(); window.scrollTo(0, 0); enter(); }
 
-// ---------- первое открытие ----------
-function viewStart() {
-  return '<div class="start">'
-    + '<div class="logo">Negative Numbers</div>'
-    + '<p class="lead">Тренажёр: примеры с отрицательными числами — от двух чисел до порядка действий и задач</p>'
-    + '<div class="card"><div class="exs">' + START_EX.map(([q, x]) => '<div><span class="label">' + q + '</span><span class="mx">' + render(x) + '</span></div>').join('') + '</div></div>'
-    + '<div class="card"><h3>Как вас зовут?</h3><p>Имя увидит репетитор, когда вы отправите ему прогресс.</p>'
-    + '<div style="margin-top:12px"><input class="text" id="inName" type="text" autocomplete="given-name" maxlength="40" placeholder="Имя" enterkeyhint="go"></div>'
-    + '<div class="row" style="margin-top:12px"><button type="button" class="btn primary big wide" data-act="start">Начать</button></div></div>'
-    + '<button type="button" class="btn ghost" data-act="paste">У меня есть код прогресса</button>'
-    + '</div>';
-}
-
 // аккаунт профиля (34-accounts.js); без облака — ничего
 const accPill = (p) => (accOf(p) ? '<span class="pill a' + accOf(p) + '">' + accName(p) + '</span>' : '');
 
@@ -137,7 +124,7 @@ const START_EX = [
 ];
 function viewProg() {
   const p = me();
-  let h = todayCard(p);
+  let h = todayCard(p) + hintCard();
   for (const L of LEVELS) {
     const ts = TOPICS.filter((t) => t.lv === L.lv);
     const done = ts.filter((t) => isMastered(p, t.id)).length;
@@ -405,7 +392,7 @@ function cloudCard(p, data) {
   let h = '<div class="card" id="cloud"><h3>Облако' + (c ? ' <span class="pill ' + (c.err ? 'b' : 'g') + '">' + (c.err ? 'не сохранено' : 'подключено') + '</span>' : '') + '</h3>';
   if (data.cloud) {
     h += '<p>Введите личный код — его даёт репетитор. У каждого ученика свой код.</p>'
-      + '<div class="row" style="margin-top:10px"><input class="text" id="inCloud" type="text" maxlength="40" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" enterkeyhint="go" placeholder="ABCD-2345" value="' + esc(data.text || '') + '"' + (UI.linking ? ' disabled' : '') + ' style="flex:1">'
+      + '<div class="row" style="margin-top:10px"><input class="text" id="inCloud" type="text" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" enterkeyhint="go" placeholder="ABCD-2345" value="' + esc(data.text || '') + '"' + (UI.linking ? ' disabled' : '') + ' style="flex:1">'
       + '<button type="button" class="btn primary" data-act="cloudok"' + (UI.linking ? ' disabled' : '') + '>' + (UI.linking ? 'Проверяю…' : 'Подключить') + '</button></div>'
       + (data.err ? '<div class="fb no" style="margin-top:10px">' + esc(data.err) + '</div>' : '');
   } else if (c) {
@@ -577,6 +564,10 @@ function tapEcho(e, b) {
   TAP.t = e.timeStamp; TAP.x = e.clientX; TAP.y = e.clientY;
   return false;
 }
+function readCode(text) {
+  try { UI.sheet.data = { text, prof: unpackCode(text) }; } catch (err) { UI.sheet.data = { text, err: normCloudCode(text) ? ENTRY_T.isPersonal : err.message }; }
+  refreshSheet();
+}
 function onClick(e) {
   const b = e.target.closest('button, [data-act]');
   if (!b || b.disabled || tapEcho(e, b)) return;
@@ -600,8 +591,15 @@ function onClick(e) {
     case 'start': {
       const name = ($('#inName').value || '').trim();
       if (!name) { toast('Напишите имя'); $('#inName').focus(); return; }
-      addProfile(name); go({ tab: 'prog', view: null }); return;
+      entryState().name = name.slice(0, 40); entryGo(1); return;
     }
+    case 'login': entryLogin(); return;
+    case 'nocode': entryNoCode(); return;
+    case 'loginacc': entryPick([+b.dataset.acc]); return;
+    case 'loginall': entryPick(ACCS.filter((a) => entryState().list[a])); return;
+    case 'loginback': entryGo(-1); return;
+    case 'hintgo': openSheet('me', { cloud: true }); { const i = $('#inCloud'); i.scrollIntoView({ block: 'center' }); i.focus({ preventScroll: true }); } return;
+    case 'hintoff': { store.set('codeHint', 0); const y = window.scrollY; show(); window.scrollTo(0, y); return; }
     case 'next': nextStep(); return;
     case 'goto': UI.topic = +b.dataset.id; UI.recent = []; newTask(); go(); return;
     case 'back': go({ view: null, task: null, answered: null, mixRes: null }); return;
@@ -613,14 +611,10 @@ function onClick(e) {
     case 'paste': openSheet('paste'); setTimeout(() => { const t = $('#inCode'); if (t) t.focus(); }, 50); return;
     case 'close': closeSheet(); return;
     case 'copy': copyText(UI.sheet.data.text).then((ok) => toast(ok ? 'Скопировано — вставьте в сообщение' : 'Выделите текст и скопируйте вручную')); return;
-    case 'readcode': {
-      const text = $('#inCode').value;
-      try { UI.sheet.data = { text, prof: unpackCode(text) }; } catch (err) { UI.sheet.data = { text, err: err.message }; }
-      refreshSheet(); return;
-    }
+    case 'readcode': readCode($('#inCode').value); return;
     case 'addcode': {
       const c = UI.sheet.data.prof;
-      if (me()) backup('перед загрузкой кода');
+      if (me()) backup('перед загрузкой кода'); else entryEnd();
       c.id = newProfile(c.name).id; c.imp = true;
       DB.profiles[c.id] = c; DB.cur = c.id; saveDb();
       closeSheet(); go({ view: null, tab: 'prog' }); toast('Добавлен ученик ' + c.name); return;
@@ -668,7 +662,7 @@ function onKey(e) {
     return;
   }
   const a = document.activeElement;
-  if (a && a.matches('input, textarea')) { if (e.key === 'Enter' && a.id === 'inName') { e.preventDefault(); $('[data-act="start"]').click(); } return; }
+  if (a && a.matches('input, textarea')) { if (e.key === 'Enter' && (a.id === 'inName' || a.id === 'inLogin')) { e.preventDefault(); $(a.id === 'inName' ? '[data-act="start"]' : '[data-act="login"]').click(); } return; }
   if (UI.view === 'topic' || UI.view === 'mixrun') {
     if (e.repeat && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); return; } // клавишу держат: ответ и «Дальше» — разные нажатия
     if (!UI.answered && /^[1-6]$/.test(e.key)) { answer(+e.key - 1); e.preventDefault(); }

@@ -2,7 +2,7 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8">
-<meta name="app-build" content="2026-12-24·a5c79f1b">
+<meta name="app-build" content="2026-12-24·1a9f9955">
 <meta name="app-version" content="7">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
@@ -288,6 +288,11 @@ sup{font-size:.62em;line-height:0;vertical-align:.75em;margin-left:.03em}
 .start{display:flex;flex-direction:column;gap:14px;padding-top:4vh}
 .start .logo{font-family:var(--f-display);font-size:34px;line-height:1.15;text-align:center}
 .start .lead{margin:-6px 0 0;text-align:center;color:var(--muted);font-size:16px}
+.entry{display:flex;flex-direction:column;gap:12px}
+.card.entry>p{margin:-6px 0 0}
+.entry .btn.ghost{align-self:center}
+.start:not([data-step=code]){padding-top:0}
+.hint{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:10px}
 .exs{display:flex;flex-direction:column;gap:10px}
 .exs>div{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap}
 .exs .mx{font-size:23px;white-space:nowrap}
@@ -1237,6 +1242,35 @@ const ACC_T = {
   report: (a) => 'Аккаунт: ' + ACC_NAMES[a] + '.',
 };
 
+// Фразы входа (42-entry.js) и подсказки на главном экране — тоже для общего словаря
+const ENTRY_T = {
+  codeTitle: 'Введите личный код',
+  codeHint: 'Его даёт репетитор: 8 букв и цифр.',
+  login: 'Войти',
+  wait: 'Проверяю…',
+  noCode: 'У меня нет кода',
+  empty: 'Введите код или нажмите «У меня нет кода».',
+  errNet: 'Нет связи с сервером. Попробуйте ещё раз или начните без кода: его можно ввести позже.',
+  errBusy: 'Сервер сейчас не отвечает. Попробуйте ещё раз или начните без кода: его можно ввести позже.',
+  accTitle: 'Выберите аккаунт',
+  accHint: 'Код принят. У каждого аккаунта свой прогресс.',
+  otherCode: 'Другой код',
+  nameTitle: 'Как вас зовут?',
+  nameCloud: 'Имя останется на этом устройстве.',
+  nameLocal: 'Имя увидит репетитор, когда вы отправите ему прогресс.',
+  local: 'Прогресс — только на этом устройстве. Личный код можно ввести позже в окне «Ученик».',
+  accMany: 'Аккаунты:',
+  back: 'Назад',
+  progHint: 'Занимались на другом устройстве без личного кода? Вставьте сообщение с кодом прогресса — длинным, он начинается с NEG1.',
+  prog: 'У меня есть код прогресса',
+  loading: 'Загружаю прогресс…',
+  later: 'Прогресс из облака пока не загрузился. Он появится сам, когда будет связь.',
+  hint: 'Есть личный код?',
+  hintOff: 'Больше не показывать',
+  isProgress: 'Это код прогресса, а не личный код. Его вставляют кнопкой «Вставить код».',
+  isPersonal: 'Это личный код, а не код прогресса. Закройте это окно и введите его там, где просят личный код.',
+};
+
 /* ===== js/36-cloud.js ===== */
 // ===================== Прогресс в облаке =====================
 // По желанию: ученик вводит личный код в окне «Ученик» — прогресс этого профиля сохраняется на сервере и складывается
@@ -1508,12 +1542,14 @@ function cloudPlan(p, code, acc) {
 // Прочитать аккаунт, ничего в него не записывая
 const cloudRead = (c) => cloudPost(cloudBody(Object.assign({}, c, { own: emptySlice(), base: null, paste: null })));
 const linkErr = (e) => (e === 'net' ? 'Нет связи с облаком. Код не сохранён — попробуйте, когда будет интернет.' : CLOUD_ERR[e] || 'Облако сейчас не отвечает. Попробуйте позже.');
+const CODE_BAD = 'В личном коде 8 букв и цифр, например ABCD-2345. Букв O, I, L и цифр 0, 1 в нём не бывает.';
+const isProgressCode = (text) => /NEG1\./i.test(text);
 const LINK_FAIL = 'Не получилось подключить. Попробуйте ещё раз.';
 
 // Подключить профиль к аккаунту кода. Код сохраняется, только когда сервер его принял. → '' или текст ошибки
 async function cloudLink(p, text, acc) {
   const code = normCloudCode(text);
-  if (!code) return 'В личном коде 8 букв и цифр, например ABCD-2345. Букв O, I, L и цифр 0, 1 в нём не бывает.';
+  if (!code) return isProgressCode(text) ? ENTRY_T.isProgress : CODE_BAD;
   acc = acc || ACC_OLD;
   const plan = cloudPlan(p, code, acc), was = p.cloud;
   if (plan === 'taken') return ACC_T.errTaken(cloudTwin(code, acc, p).name, acc);
@@ -1637,7 +1673,7 @@ function show() {
   const p = me();
   const app = $('#app');
   document.documentElement.classList.toggle('train', !!p && (UI.view === 'topic' || UI.view === 'mixrun'));
-  if (!p) app.innerHTML = viewStart();
+  if (!p) app.innerHTML = viewEntry(); // вход — 42-entry.js
   else if (UI.view === 'topic' || UI.view === 'mixrun') app.innerHTML = viewTrain();
   else if (UI.view === 'mixres') app.innerHTML = viewMixRes();
   else app.innerHTML = UI.tab === 'mix' ? viewMix() : viewProg();
@@ -1670,19 +1706,6 @@ function dayTurn() {
 }
 function go(patch) { Object.assign(UI, patch); show(); window.scrollTo(0, 0); enter(); }
 
-// ---------- первое открытие ----------
-function viewStart() {
-  return '<div class="start">'
-    + '<div class="logo">Negative Numbers</div>'
-    + '<p class="lead">Тренажёр: примеры с отрицательными числами — от двух чисел до порядка действий и задач</p>'
-    + '<div class="card"><div class="exs">' + START_EX.map(([q, x]) => '<div><span class="label">' + q + '</span><span class="mx">' + render(x) + '</span></div>').join('') + '</div></div>'
-    + '<div class="card"><h3>Как вас зовут?</h3><p>Имя увидит репетитор, когда вы отправите ему прогресс.</p>'
-    + '<div style="margin-top:12px"><input class="text" id="inName" type="text" autocomplete="given-name" maxlength="40" placeholder="Имя" enterkeyhint="go"></div>'
-    + '<div class="row" style="margin-top:12px"><button type="button" class="btn primary big wide" data-act="start">Начать</button></div></div>'
-    + '<button type="button" class="btn ghost" data-act="paste">У меня есть код прогресса</button>'
-    + '</div>';
-}
-
 // аккаунт профиля (34-accounts.js); без облака — ничего
 const accPill = (p) => (accOf(p) ? '<span class="pill a' + accOf(p) + '">' + accName(p) + '</span>' : '');
 
@@ -1706,7 +1729,7 @@ const START_EX = [
 ];
 function viewProg() {
   const p = me();
-  let h = todayCard(p);
+  let h = todayCard(p) + hintCard();
   for (const L of LEVELS) {
     const ts = TOPICS.filter((t) => t.lv === L.lv);
     const done = ts.filter((t) => isMastered(p, t.id)).length;
@@ -1974,7 +1997,7 @@ function cloudCard(p, data) {
   let h = '<div class="card" id="cloud"><h3>Облако' + (c ? ' <span class="pill ' + (c.err ? 'b' : 'g') + '">' + (c.err ? 'не сохранено' : 'подключено') + '</span>' : '') + '</h3>';
   if (data.cloud) {
     h += '<p>Введите личный код — его даёт репетитор. У каждого ученика свой код.</p>'
-      + '<div class="row" style="margin-top:10px"><input class="text" id="inCloud" type="text" maxlength="40" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" enterkeyhint="go" placeholder="ABCD-2345" value="' + esc(data.text || '') + '"' + (UI.linking ? ' disabled' : '') + ' style="flex:1">'
+      + '<div class="row" style="margin-top:10px"><input class="text" id="inCloud" type="text" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" enterkeyhint="go" placeholder="ABCD-2345" value="' + esc(data.text || '') + '"' + (UI.linking ? ' disabled' : '') + ' style="flex:1">'
       + '<button type="button" class="btn primary" data-act="cloudok"' + (UI.linking ? ' disabled' : '') + '>' + (UI.linking ? 'Проверяю…' : 'Подключить') + '</button></div>'
       + (data.err ? '<div class="fb no" style="margin-top:10px">' + esc(data.err) + '</div>' : '');
   } else if (c) {
@@ -2146,6 +2169,10 @@ function tapEcho(e, b) {
   TAP.t = e.timeStamp; TAP.x = e.clientX; TAP.y = e.clientY;
   return false;
 }
+function readCode(text) {
+  try { UI.sheet.data = { text, prof: unpackCode(text) }; } catch (err) { UI.sheet.data = { text, err: normCloudCode(text) ? ENTRY_T.isPersonal : err.message }; }
+  refreshSheet();
+}
 function onClick(e) {
   const b = e.target.closest('button, [data-act]');
   if (!b || b.disabled || tapEcho(e, b)) return;
@@ -2169,8 +2196,15 @@ function onClick(e) {
     case 'start': {
       const name = ($('#inName').value || '').trim();
       if (!name) { toast('Напишите имя'); $('#inName').focus(); return; }
-      addProfile(name); go({ tab: 'prog', view: null }); return;
+      entryState().name = name.slice(0, 40); entryGo(1); return;
     }
+    case 'login': entryLogin(); return;
+    case 'nocode': entryNoCode(); return;
+    case 'loginacc': entryPick([+b.dataset.acc]); return;
+    case 'loginall': entryPick(ACCS.filter((a) => entryState().list[a])); return;
+    case 'loginback': entryGo(-1); return;
+    case 'hintgo': openSheet('me', { cloud: true }); { const i = $('#inCloud'); i.scrollIntoView({ block: 'center' }); i.focus({ preventScroll: true }); } return;
+    case 'hintoff': { store.set('codeHint', 0); const y = window.scrollY; show(); window.scrollTo(0, y); return; }
     case 'next': nextStep(); return;
     case 'goto': UI.topic = +b.dataset.id; UI.recent = []; newTask(); go(); return;
     case 'back': go({ view: null, task: null, answered: null, mixRes: null }); return;
@@ -2182,14 +2216,10 @@ function onClick(e) {
     case 'paste': openSheet('paste'); setTimeout(() => { const t = $('#inCode'); if (t) t.focus(); }, 50); return;
     case 'close': closeSheet(); return;
     case 'copy': copyText(UI.sheet.data.text).then((ok) => toast(ok ? 'Скопировано — вставьте в сообщение' : 'Выделите текст и скопируйте вручную')); return;
-    case 'readcode': {
-      const text = $('#inCode').value;
-      try { UI.sheet.data = { text, prof: unpackCode(text) }; } catch (err) { UI.sheet.data = { text, err: err.message }; }
-      refreshSheet(); return;
-    }
+    case 'readcode': readCode($('#inCode').value); return;
     case 'addcode': {
       const c = UI.sheet.data.prof;
-      if (me()) backup('перед загрузкой кода');
+      if (me()) backup('перед загрузкой кода'); else entryEnd();
       c.id = newProfile(c.name).id; c.imp = true;
       DB.profiles[c.id] = c; DB.cur = c.id; saveDb();
       closeSheet(); go({ view: null, tab: 'prog' }); toast('Добавлен ученик ' + c.name); return;
@@ -2237,13 +2267,150 @@ function onKey(e) {
     return;
   }
   const a = document.activeElement;
-  if (a && a.matches('input, textarea')) { if (e.key === 'Enter' && a.id === 'inName') { e.preventDefault(); $('[data-act="start"]').click(); } return; }
+  if (a && a.matches('input, textarea')) { if (e.key === 'Enter' && (a.id === 'inName' || a.id === 'inLogin')) { e.preventDefault(); $(a.id === 'inName' ? '[data-act="start"]' : '[data-act="login"]').click(); } return; }
   if (UI.view === 'topic' || UI.view === 'mixrun') {
     if (e.repeat && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); return; } // клавишу держат: ответ и «Дальше» — разные нажатия
     if (!UI.answered && /^[1-6]$/.test(e.key)) { answer(+e.key - 1); e.preventDefault(); }
     else if (UI.answered && e.key === 'Enter' && a === document.body) { const nb = $('#bNext'); if (nb) { nb.click(); e.preventDefault(); } }
   }
 }
+
+/* ===== js/42-entry.js ===== */
+// ===================== Вход: личный код → аккаунт → имя → главный экран =====================
+// Пока на устройстве нет ни одного профиля, вместо приложения идёт эта цепочка. Введённое сохраняется сразу (neg:entry):
+// закрыли посреди входа или приложение обновилось — продолжится с того же места.
+// Новый экран (языки, установка на экран «Домой») — ещё одна строка в ENTRY_STEPS в нужном месте: { id, skip, view }.
+// skip — когда экран не нужен. Кнопки переходят через entryGo(±1) и ничего не знают о соседях.
+const ENTRY_STEPS = [
+  { id: 'code', skip: () => false, view: entryCode },
+  { id: 'acc', skip: (e) => !e.code || !e.list, view: entryAcc }, // без кода и на прежнем сервере выбирать нечего
+  { id: 'name', skip: () => false, view: entryName },
+];
+// text — что набрано в поле кода; code — принятый сервером код; list — его аккаунты; accs — выбранные; name — имя
+let ENTRY = null;
+let entryAsk = 0;    // номер запроса: ушли с экрана — ответ уже не нужен
+let entryWait = false, entryErr = '';
+function entryState() {
+  if (ENTRY) return ENTRY;
+  const s = store.get('entry', null) || {}, str = (v, n) => (typeof v === 'string' ? v.slice(0, n) : '');
+  const e = { step: s.step, text: str(s.text, 200), code: normCloudCode(s.code), list: null, accs: [], name: str(s.name, 40) };
+  if (e.code && s.list && typeof s.list === 'object') { e.list = {}; for (const a of ACCS) { const r = s.list[a]; e.list[a] = r && r.n > 0 && r.ok >= 0 ? { n: r.n, ok: r.ok, day: Number.isInteger(r.day) ? r.day : null } : null; } }
+  if (Array.isArray(s.accs)) e.accs = ACCS.filter((a) => s.accs.includes(a));
+  const st = ENTRY_STEPS.find((x) => x.id === e.step);
+  if (!st || st.skip(e) || (e.step === 'name' && e.code && !e.accs.length)) e.step = ENTRY_STEPS[0].id;
+  return (ENTRY = e);
+}
+const entrySave = () => store.set('entry', ENTRY);
+function entryGo(d) {
+  const e = entryState();
+  let i = ENTRY_STEPS.findIndex((x) => x.id === e.step) + d;
+  while (ENTRY_STEPS[i] && ENTRY_STEPS[i].skip(e)) i += d;
+  if (i >= ENTRY_STEPS.length) { entryDone(); return; }
+  if (i < 0) return;
+  e.step = ENTRY_STEPS[i].id; entryErr = ''; entrySave(); go();
+}
+function viewEntry() {
+  const e = entryState();
+  return '<div class="start" data-step="' + e.step + '">' + ENTRY_STEPS.find((x) => x.id === e.step).view(e) + '</div>';
+}
+const entryErrHtml = () => (entryErr ? '<div class="fb no" role="alert">' + esc(entryErr) + '</div>' : '');
+
+function entryCode(e) {
+  return '<div class="logo">Negative Numbers</div>'
+    + '<p class="lead">Тренажёр: примеры с отрицательными числами — от двух чисел до порядка действий и задач</p>'
+    + '<div class="card entry"><h3>' + ENTRY_T.codeTitle + '</h3><p>' + ENTRY_T.codeHint + '</p>'
+    + '<input class="text" id="inLogin" type="text" aria-label="' + ENTRY_T.codeTitle + '" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" enterkeyhint="go" placeholder="ABCD-2345" value="' + esc(e.text) + '"' + (entryWait ? ' disabled' : '') + '>'
+    + entryErrHtml()
+    + '<button type="button" class="btn primary big wide" data-act="login"' + (entryWait ? ' disabled' : '') + '>' + (entryWait ? ENTRY_T.wait : ENTRY_T.login) + '</button>'
+    + '<button type="button" class="btn ghost" data-act="nocode">' + ENTRY_T.noCode + '</button></div>'
+    + '<div class="card"><div class="exs">' + START_EX.map(([q, x]) => '<div><span class="label">' + q + '</span><span class="mx">' + render(x) + '</span></div>').join('') + '</div></div>';
+}
+function entryAcc(e) {
+  const full = ACCS.filter((a) => e.list[a]);
+  return '<div class="card entry"><h3>' + ENTRY_T.accTitle + '</h3><p>' + ENTRY_T.accHint + '</p><div class="accs">'
+    + ACCS.map((a) => '<button type="button" class="btn wide acc" data-act="loginacc" data-acc="' + a + '"><b>' + ACC_NAMES[a] + '</b><span class="small">' + esc(accInfo(e.list[a])) + '</span></button>').join('') + '</div>'
+    + (full.length > 1 ? '<button type="button" class="btn primary wide" data-act="loginall">' + ACC_T.all(full.length) + '</button><p class="small">' + ACC_T.allHint + '</p>' : '')
+    + '<button type="button" class="btn ghost" data-act="loginback">' + ENTRY_T.otherCode + '</button></div>';
+}
+function entryName(e) {
+  return '<div class="card entry"><h3>' + ENTRY_T.nameTitle + '</h3>'
+    + (e.code ? '<p class="who">' + (e.accs.length > 1 ? ENTRY_T.accMany : ACC_T.line) + ' ' + e.accs.map((a) => '<span class="pill a' + a + '">' + ACC_NAMES[a] + '</span>').join('') + '</p>' : '')
+    + '<p>' + (e.code ? ENTRY_T.nameCloud : ENTRY_T.nameLocal) + '</p>'
+    + '<input class="text" id="inName" type="text" aria-label="' + ENTRY_T.nameTitle + '" autocomplete="given-name" maxlength="40" placeholder="Имя" enterkeyhint="go" value="' + esc(e.name) + '">'
+    + '<button type="button" class="btn primary big wide" data-act="start">Начать</button>'
+    + (e.code ? '' : '<p class="small">' + ENTRY_T.local + '</p>')
+    + '<button type="button" class="btn ghost" data-act="loginback">' + ENTRY_T.back + '</button></div>'
+    // код прогресса NEG1 — не личный код: он на экране «без кода», со своим объяснением
+    + (e.code ? '' : '<div class="card entry"><p>' + ENTRY_T.progHint + '</p><button type="button" class="btn wide" data-act="paste">' + ENTRY_T.prog + '</button></div>');
+}
+
+// Набранное сохраняется с каждой буквой
+function entryInput(el) {
+  if (me() || !ENTRY) return;
+  if (el.id === 'inLogin') ENTRY.text = el.value.slice(0, 200); else if (el.id === 'inName') ENTRY.name = el.value.slice(0, 40); else return;
+  entrySave();
+  // исправляют — прежняя ошибка уже не о том, а место под клавиатурой дорого
+  if (entryErr) { entryErr = ''; const x = $('.entry .fb.no'); if (x) x.remove(); }
+}
+// Другой код — другой выбор: прежний не должен остаться от прошлой попытки
+const entryDrop = (e) => { e.code = null; e.list = null; e.accs = []; };
+async function entryLogin() {
+  const e = entryState(), raw = $('#inLogin').value;
+  if (entryWait) return;
+  if (isProgressCode(raw)) { openSheet('paste', { text: raw }); readCode(raw); return; } // вставили код прогресса — открываем его
+  e.text = raw.slice(0, 200); entryDrop(e); entrySave();
+  const code = normCloudCode(raw), ask = ++entryAsk;
+  entryErr = raw.trim() ? CODE_BAD : ENTRY_T.empty;
+  if (!code) { show(); return; }
+  entryErr = ''; entryWait = true; show();
+  const r = await cloudAccounts(code);
+  if (ask !== entryAsk || me()) return; // пока ждали, выбрали «У меня нет кода»
+  entryWait = false;
+  if (!r.ok) { entryErr = r.error === 'net' ? ENTRY_T.errNet : CLOUD_ERR[r.error] || ENTRY_T.errBusy; show(); return; }
+  e.code = code; e.list = r.list;
+  if (!r.list) e.accs = [ACC_OLD]; // сервер ещё без аккаунтов
+  entryGo(1);
+}
+function entryNoCode() { const e = entryState(); entryAsk++; entryWait = false; entryDrop(e); entryGo(1); }
+function entryPick(accs) { entryState().accs = accs; entryGo(1); }
+// Приложение закрыли на выборе аккаунта — цифры могли устареть
+async function entryFresh() {
+  const e = me() ? null : entryState();
+  if (!e || e.step !== 'acc') return;
+  const r = await cloudAccounts(e.code);
+  if (r.ok && r.list && ENTRY === e && e.list && e.step === 'acc') { e.list = r.list; entrySave(); show(); }
+}
+function entryEnd() {
+  const e = ENTRY;
+  // подсказка «Есть личный код?» — для тех, кто пользовался приложением раньше, и для тех, у кого код есть, но войти с ним не вышло
+  if (!(e && !e.code && normCloudCode(e.text))) store.set('codeHint', 0);
+  ENTRY = null; entryErr = ''; store.del('entry');
+}
+// Последний шаг. Связь здесь не нужна: код уже принят, аккаунт выбран — прогресс придёт, когда сможет.
+function entryDone() {
+  const e = entryState(), name = e.name.trim();
+  if (!name) { toast('Напишите имя'); $('#inName').focus(); return; }
+  const made = (e.code ? e.accs : [0]).map((acc) => {
+    const p = newProfile(name);
+    if (acc) p.cloud = Object.assign(newCloud(p, e.code, acc), { base: null, paste: null }); // dirty остаётся: не вышло — повторит само
+    DB.profiles[p.id] = p;
+    return p;
+  });
+  DB.cur = made[0].id; saveDb();
+  const waits = !!e.list && e.accs.some((a) => e.list[a]);
+  entryEnd(); go({ tab: 'prog', view: null });
+  if (!made[0].cloud) return;
+  if (waits) toast(ENTRY_T.loading, 12000);
+  Promise.all(made.map((p) => cloudSync(p, 'force'))).then(() => {
+    const bad = made.find((p) => p.cloud && p.cloud.err);
+    if (bad) toast(CLOUD_STOP.includes(bad.cloud.err) ? CLOUD_ERR[bad.cloud.err] : ENTRY_T.later, 6000);
+    else if (waits) toast(made.length > 1 ? ACC_T.doneMany(made.length) : ACC_T.doneMove(made[0].name, e.accs[0]), 3500);
+  });
+}
+
+// ---------- подсказка на главном экране: тем, кто пользовался приложением до входа по коду ----------
+const hintOn = () => store.get('codeHint', 1) !== 0 && !Object.values(DB.profiles).some((p) => p.cloud || p.left);
+const hintCard = () => (hintOn() ? '<section class="hint" id="codeHint"><button type="button" class="btn ghost" data-act="hintgo">' + ENTRY_T.hint + '</button><button type="button" class="sh-x" data-act="hintoff" aria-label="' + ENTRY_T.hintOff + '">✕</button></section>' : '');
 
 /* ===== js/94-update.js ===== */
 // ===================== Обновление в фоне =====================
@@ -2344,7 +2511,7 @@ async function updManual() {
 // Окно «Ученик» само по себе и задание без ответа не мешают: они возвращаются на место (appScreen).
 window.appBusy = () => {
   const s = UI.sheet;
-  return !splashGone || saveFail || !!UI.sharing || UI.linking || (!!s && !meSheetIdle());
+  return !splashGone || saveFail || !!UI.sharing || UI.linking || entryWait || (!!s && !meSheetIdle());
 };
 // Свой экран: вкладка, тема, то же самое задание (с ответом или без), итог микса, окно «Ученик».
 // restore получает то, что сохранила прежняя версия: незнакомое пропускаем.
@@ -2576,6 +2743,7 @@ function boot() {
   dailyBackup();
   document.addEventListener('click', onClick);
   document.addEventListener('keydown', onKey);
+  document.addEventListener('input', (e) => entryInput(e.target));
   $('#veil').addEventListener('click', closeSheet);
   window.addEventListener('scroll', () => $('#appbar').classList.toggle('sc', window.scrollY > 4), { passive: true });
   // незаконченный микс: открываем раздел «Микс», там кнопка «Продолжить»
@@ -2586,12 +2754,13 @@ function boot() {
   document.addEventListener('visibilitychange', dayTurn);
   window.addEventListener('pageshow', dayTurn);
   setInterval(dayTurn, 30000); // полночь, пока приложение на экране
+  entryFresh();
   cloudStart(); // раньше updStart: при сворачивании сначала отправить прогресс, потом обновляться
   updStart();
   if (saveFail) afterSplash(() => toast('Не получается сохранять прогресс: возможно, включён частный режим браузера', 6000));
 }
 // для проверок (tools/check.js)
-window.__app = { get build() { return BUILD; }, get on() { return UPD_ON; }, get found() { return updNew; }, check: updCheck, busy: isBusy, splashGone: () => splashGone, ui: UI, me, db: () => DB, seed: (n) => seedRnd(n) };
+window.__app = { get build() { return BUILD; }, get on() { return UPD_ON; }, get found() { return updNew; }, check: updCheck, busy: isBusy, waiting: () => entryWait, splashGone: () => splashGone, ui: UI, me, db: () => DB, seed: (n) => seedRnd(n) };
 window.__upd = window.__app;
 boot();
 </script>

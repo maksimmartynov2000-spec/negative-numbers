@@ -250,6 +250,11 @@ sup{font-size:.62em;line-height:0;vertical-align:.75em;margin-left:.03em}
 .start{display:flex;flex-direction:column;gap:14px;padding-top:4vh}
 .start .logo{font-family:var(--f-display);font-size:34px;line-height:1.15;text-align:center}
 .start .lead{margin:-6px 0 0;text-align:center;color:var(--muted);font-size:16px}
+.entry{display:flex;flex-direction:column;gap:12px}
+.card.entry>p{margin:-6px 0 0}
+.entry .btn.ghost{align-self:center}
+.start:not([data-step=code]){padding-top:0}
+.hint{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:10px}
 .exs{display:flex;flex-direction:column;gap:10px}
 .exs>div{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap}
 .exs .mx{font-size:23px;white-space:nowrap}
