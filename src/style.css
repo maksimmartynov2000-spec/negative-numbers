@@ -7,7 +7,7 @@
   --on-accent:#FBFAF7; --veil:rgba(28,35,48,.42); --shadow-up:0 10px 30px rgba(28,35,48,.14);
   --f-display:"Lora B",Georgia,"Times New Roman",serif;
   --f-body:-apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,"Segoe UI",Roboto,sans-serif;
-  --tab-h:calc(58px + env(safe-area-inset-bottom));
+  --tab-h:calc(58px + env(safe-area-inset-bottom)); --page-w:760px;
   color-scheme:light;
 }
 @media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
@@ -37,11 +37,11 @@ b,strong{font-weight:600}
 .ico{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex:0 0 auto;display:block}
 
 /* ---------- каркас ---------- */
-.page{max-width:760px;margin:0 auto;padding:6px max(16px,env(safe-area-inset-right)) calc(28px + var(--tab-h)) max(16px,env(safe-area-inset-left))}
+.page{max-width:var(--page-w);margin:0 auto;padding:6px max(16px,env(safe-area-inset-right)) calc(28px + var(--tab-h)) max(16px,env(safe-area-inset-left))}
 main{display:flex;flex-direction:column;gap:14px}
-.appbar{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:6px;min-height:56px;padding:calc(6px + env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) 6px max(16px,env(safe-area-inset-left));background:var(--paper);border-bottom:1px solid transparent;transition:border-color .2s}
+.appbar{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:6px;min-height:56px;padding:calc(6px + env(safe-area-inset-top)) max(16px,env(safe-area-inset-right),(100% - var(--page-w))/2 + 16px) 6px max(16px,env(safe-area-inset-left),(100% - var(--page-w))/2 + 16px);background:var(--paper);border-bottom:1px solid transparent;transition:border-color .2s}
 .appbar.sc{border-bottom-color:var(--line)}
-.ab-back{width:44px;height:44px;border-radius:10px;border:1px solid var(--line);background:var(--card);display:grid;place-items:center;color:var(--accent-ink);margin-left:-4px;margin-right:6px;cursor:pointer;flex:0 0 auto}
+.ab-back{width:44px;height:44px;border-radius:10px;border:1px solid var(--line);background:var(--card);display:grid;place-items:center;color:var(--accent-ink);margin-right:6px;cursor:pointer;flex:0 0 auto}
 .ab-back:active{background:var(--accent-soft)}
 .ab-title{flex:1;min-width:0;font-weight:600;font-size:17px;line-height:1.2;max-height:2.4em;overflow:hidden;text-wrap:balance}
 html.isroot .ab-title{white-space:nowrap;text-overflow:ellipsis;font-family:var(--f-display);font-size:25px;letter-spacing:-.005em}
