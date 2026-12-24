@@ -195,7 +195,7 @@ function boot() {
   dailyBackup();
   document.addEventListener('click', onClick);
   document.addEventListener('keydown', onKey);
-  document.addEventListener('input', (e) => entryInput(e.target));
+  document.addEventListener('input', (e) => { entryInput(e.target); sheetInput(e.target); });
   $('#veil').addEventListener('click', closeSheet);
   window.addEventListener('scroll', () => $('#appbar').classList.toggle('sc', window.scrollY > 4), { passive: true });
   // незаконченный микс: открываем раздел «Микс», там кнопка «Продолжить»
@@ -212,6 +212,6 @@ function boot() {
   if (saveFail) afterSplash(() => toast('Не получается сохранять прогресс: возможно, включён частный режим браузера', 6000));
 }
 // для проверок (tools/check.js)
-window.__app = { get build() { return BUILD; }, get on() { return UPD_ON; }, get found() { return updNew; }, check: updCheck, busy: isBusy, waiting: () => entryWait, splashGone: () => splashGone, ui: UI, me, db: () => DB, seed: (n) => seedRnd(n) };
+window.__app = { get build() { return BUILD; }, get on() { return UPD_ON; }, get found() { return updNew; }, check: updCheck, busy: isBusy, waiting: () => entryWait || meWait, splashGone: () => splashGone, ui: UI, me, db: () => DB, seed: (n) => seedRnd(n) };
 window.__upd = window.__app;
 boot();

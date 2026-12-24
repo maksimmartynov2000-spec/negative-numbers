@@ -4,7 +4,7 @@
 // Двоичная запись (числа переменной длины) → base64url. Порядок полей не менять; новое — только в конец,
 // и читать его, только если байты остались (r.left() > 0): так старые коды читаются новой версией.
 // Поля: версия, имя, день создания, темы, последние 35 дней, последние 12 миксов, номер аккаунта (с версии 7; нет — неизвестен), контрольная сумма.
-const CODE_PREFIX = 'NEG1.';
+const CODE_PREFIX = APP.code;
 const CODE_DAYS = 35;
 
 function writer() {
@@ -74,8 +74,8 @@ function packProfile(p) {
 }
 // найти код в тексте (его могут прислать вместе с сообщением) и прочитать
 function unpackCode(text) {
-  const m = String(text || '').replace(/\s+/g, '').match(/NEG1\.([A-Za-z0-9_-]+)/);
-  if (!m) throw new Error('Код не найден: он начинается с NEG1.');
+  const m = String(text || '').replace(/\s+/g, '').match(new RegExp(APP.code.replace('.', '\\.') + '([A-Za-z0-9_-]+)'));
+  if (!m) throw new Error('Код не найден: он начинается с ' + APP.code);
   const all = fromB64(m[1]);
   if (all.length < 4) throw new Error('Код слишком короткий — скопирован не целиком?');
   const b = all.slice(0, -2), c = sum16(b);

@@ -400,12 +400,11 @@
    "#tMe"
   ],
   "видно": {
-   ".sh-head h2": "Аня",
+   ".sh-head h2": "Аня изменить",
    ".sheet .stat:nth-child(1) b": "22",
    ".sheet .stat:nth-child(2) b": "82%",
    ".sheet .stat:nth-child(3) b": "1",
-   ".plist [data-act=switch]:nth-child(1)": "Анясейчас",
-   ".plist [data-act=switch]:nth-child(2)": "Ваня3 задания"
+   "#others [data-act=switch]:nth-child(1)": "Ваня3 задания"
   }
  },
  {
@@ -1192,7 +1191,8 @@
    ]
   },
   "нажать": [
-   "#tMe"
+   "#tSet",
+   "[data-page=\"copies\"]"
   ],
   "видно": {
    ".sheet [data-act=\"restore\"][data-i=\"0\"] .small": "перед загрузкой кода",
@@ -1792,8 +1792,9 @@
   "видно": {
    ".today .who": "АняНа уроке",
    ".sheet .stat:nth-child(1) b": "22",
-   ".plist .btn:nth-child(2) .who": "АняДомашка",
-   ".plist .btn:nth-child(3) .who": "ВаняСамостоятельно"
+   "#cloud .btn:nth-child(1)": "На урокесейчас",
+   "#cloud .btn:nth-child(2)": "Домашка3 задания",
+   "#others .who": "ВаняСамостоятельно"
   }
  },
  {
@@ -2037,13 +2038,11 @@
    }
   },
   "нажать": [
-   "#tMe",
-   "[data-act=\"cloudshow\"]"
+   "#tMe"
   ],
   "видно": {
    ".sheet .stat:nth-child(1) b": "22",
-   "#myCode": "ABCD-2345",
-   "#spare h3": "Запасной код"
+   "#cloud .btn:nth-child(3)": "Самостоятельносейчас"
   }
  }
 ]
