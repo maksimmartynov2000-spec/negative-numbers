@@ -2,8 +2,8 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8">
-<meta name="app-build" content="2026-12-24·cc937fde">
-<meta name="app-version" content="5">
+<meta name="app-build" content="2026-12-24·fcfca6aa">
+<meta name="app-version" content="6">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#F5F3EE" media="(prefers-color-scheme: light)">
@@ -508,6 +508,22 @@ function sixNums(correct, cands, unit) {
   if (vals.length < 6) fail('не набралось шести вариантов');
   return shuffle(vals).map((v) => ({ h: numH(v) + (unit || ''), v, ok: v === correct }));
 }
+// Шесть вариантов, где верный стоит на заданном месте по величине: weights — веса мест от самого маленького до самого большого.
+// Иначе верный ответ можно угадать, не считая: «всегда самый маленький» (решение владельца от 24.12.2026).
+// errs — типичные ошибки по важности: сначала берутся первые. Не хватает с нужной стороны — место ближайшее возможное.
+function placedNums(correct, errs, weights) {
+  const uniq = errs.filter((v, i) => v !== correct && v !== 0 && Math.abs(v) <= 2 * LIM && errs.indexOf(v) === i);
+  const lo = uniq.filter((v) => v < correct), hi = uniq.filter((v) => v > correct);
+  if (uniq.length < 5) fail('не набралось шести вариантов');
+  let x = RND() * weights.reduce((a, b) => a + b, 0), place = 0;
+  while (place < 5 && (x -= weights[place]) >= 0) place++;
+  place = Math.max(5 - hi.length, Math.min(lo.length, place));
+  const vals = [correct].concat(lo.slice(0, place), hi.slice(0, 5 - place));
+  return shuffle(vals).map((v) => ({ h: numH(v), v, ok: v === correct }));
+}
+// есть ли в выражении отрицательное число: −4, (−3)², −3²
+const hasNeg = (n) => (n.k === 'b' ? hasNeg(n.a) || hasNeg(n.b) : n.k === 'par' ? hasNeg(n.a) : n.k === 'negpow' || n.v < 0);
+
 // значение выражения со всеми ошибками из списка (те, что дают целое число)
 const errVals = (node, modes, vals) => modes.map((m) => ev(node, m, vals)).filter((v) => Number.isInteger(v));
 
@@ -545,7 +561,11 @@ function genAdd1() {
   if (form === '-a+b') terms = [{ op: '+', v: -a }, { op: '+', v: b }];
   else if (form === 'a-b') terms = [{ op: '+', v: Math.min(a, b) }, { op: '-', v: Math.max(a, b) + (a === b ? 3 : 0) }];
   else terms = [{ op: '+', v: -a }, { op: '-', v: b }];
-  return workOut(chain(terms), sumErrs(terms), []);
+  // к ошибкам в знаке — ошибки счёта рядом с ответом, с обеих сторон
+  const v = terms.reduce((s, t) => s + contrib(t), 0), step = Math.abs(v) > 20 ? 10 : 2;
+  const errs = shuffle(sumErrs(terms).concat(-v)).concat(shuffle(Array.from({ length: 2 * step }, (_, i) => v + (i < step ? i - step : i - step + 1))));
+  const node = chain(terms);
+  return { q: 'Work out', x: render(node), opts: placedNums(v, errs, v > 0 ? [0, 0, 20, 25, 55, 0] : form === '-a-b' ? [50, 30, 20, 0, 0, 0] : [0, 40, 25, 35, 0, 0]), chk: { t: 'num' } };
 }
 
 // ---------- 2. Плюс и минус отрицательного числа: 6 − (−4), (−3) − (−9), 5 + (−9), (−4) + (−7) ----------
@@ -562,8 +582,12 @@ function genMul1() {
   do { a = ri(2, 12); b = ri(2, 12); } while (a * b > LIM);
   const sa = sgn(), sb = sa > 0 ? -1 : sgn();
   const node = B('*', N(sa * a, chance(0.4)), N(sb * b));
-  const p = sa * a * sb * b;
-  return workOut(node, [sa * a + sb * b, -(a + b), a + b, p + sa * a, p - sb * b], ['mm']);
+  const s = sa * sb, p = s * a * b;
+  // знак; соседняя строка таблицы, сложили вместо умножения; соседняя строка и столбец, через строку
+  const errs = [-p].concat(
+    shuffle([s * (a - 1) * b, s * a * (b - 1), s * (a + 1) * b, s * a * (b + 1), sa * a + sb * b, a + b, -(a + b)]),
+    shuffle([s * (a - 1) * (b - 1), s * (a + 1) * (b + 1)]), shuffle([s * (a + 2) * b, s * a * (b + 2)]));
+  return { q: 'Work out', x: render(node), opts: placedNums(p, errs, p > 0 ? [0, 0, 15, 15, 20, 50] : [20, 20, 20, 20, 20, 0]), chk: { t: 'num' } };
 }
 
 // ---------- 4. Деление: −24 ÷ 6, (−36) ÷ (−9), 45 ÷ (−5) ----------
@@ -580,11 +604,18 @@ function genDiv1() {
 // ---------- 5. Цепочка без скобок: −7 + 12 − 5 − 9 + 4 ----------
 function genChain1() {
   const n = pick([4, 4, 5]);
-  const terms = [{ op: '+', v: sgn() * ri(1, 20) }];
-  for (let i = 1; i < n; i++) terms.push({ op: pick(['+', '-']), v: ri(1, 20) });
-  if (!terms.some((t, i) => i > 0 && t.op === '-')) terms[ri(1, n - 1)].op = '-';
-  const node = chain(terms);
-  return workOut(node, sumErrs(terms), []);
+  const want = sgn(); // положительных и отрицательных ответов поровну
+  for (let k = 0; k < 200; k++) {
+    const terms = [{ op: '+', v: sgn() * ri(1, 20) }];
+    for (let i = 1; i < n; i++) terms.push({ op: pick(['+', '-']), v: ri(1, 20) });
+    if (!terms.some((t, i) => i > 0 && t.op === '-')) terms[ri(1, n - 1)].op = '-';
+    // отрицательное число есть всегда: первое, по ходу счёта или в ответе; 18 + 10 − 17 + 10 не подходит
+    let sum = 0, below = false;
+    for (const t of terms) { sum += contrib(t); if (sum < 0) below = true; }
+    if (!below || sum * want < 0) continue;
+    return workOut(chain(terms), sumErrs(terms), []);
+  }
+  fail('не подобралось');
 }
 
 // ---------- 6. Цепочка со скобками: −6 − (−8) + (−3) − 5 ----------
@@ -687,7 +718,7 @@ function genPow() {
   else if (form === 'mul') { // 2 × (−3)², −2 × 3²
     const a = ri(2, 6), c = sgn() * ri(2, 5);
     if (Math.abs(c) * a * a > LIM) return genPow();
-    node = B('*', N(c, c < 0 && chance(0.3)), chance(0.6) ? Pow(-a, 2) : Pow(a, 2));
+    node = B('*', N(c, c < 0 && chance(0.3)), c > 0 || chance(0.6) ? Pow(-a, 2) : Pow(a, 2)); // без минусов (3 × 4²) не бывает
     extra = [c * a * 2, (c * a) * (c * a), -c * a * a];
   } else {
     const a = ri(2, 7), b = ri(2, 7);
@@ -735,9 +766,8 @@ function genOrder() {
     else node = B(op, mulTerm(40), mulTerm(40));
     // число после знака действия в начале произведения — со скобками, если отрицательное (rd делает это сам)
     const v = ev(node);
-    if (!okNum(v)) continue;
-    const t = workOut(node, [], ['lr', 'dbl', 'mm']);
-    return t;
+    if (!okNum(v) || !hasNeg(node)) continue; // хотя бы одно число отрицательное
+    return workOut(node, [], ['lr', 'dbl', 'mm']);
   }
   fail('не подобралось');
 }
@@ -826,7 +856,7 @@ function genWord() {
     story = 'A bird is flying ' + h + ' m above sea level. A fish is swimming ' + d + ' m below sea level. How many metres higher is the bird than the fish?';
     node = B('-', N(h), N(-d)); unit = ' m'; cands = [h - d, d - h, -h - d];
   } else if (form === 'lift') {
-    const f = ri(1, 6), g = f + ri(1, 5);
+    const f = ri(1, 6), g = f + ri(1, 3); // под землёй только этажи −1, −2, −3
     story = 'Floor 0 is the ground floor and the car park is on the floors below it: ' + MINUS + '1, ' + MINUS + '2, ' + MINUS + '3. A lift is on floor ' + f + '. It goes down ' + g + ' floors. Which floor is it on now?';
     node = B('-', N(f), N(g)); unit = ''; cands = [f + g, g - f, -(f + g), g - f + 1, f - g + 1, f - g - 1];
   } else if (form === 'hourly') {

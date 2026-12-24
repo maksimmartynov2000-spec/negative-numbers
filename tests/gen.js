@@ -5,7 +5,9 @@
 //   все числа целые, ответ по модулю не больше 100, деление нацело;
 //   запись: отрицательное число после знака действия — в скобках, нет «+ −», «undefined» и т. п.;
 //   «знак ответа» — ровно у одного варианта нужный знак, ни один не равен нулю;
-//   задачи — числа задачи есть в тексте, у всех вариантов одна единица измерения.
+//   задачи — числа задачи есть в тексте, у всех вариантов одна единица измерения;
+//   решения от 24.12.2026: отрицательные числа есть в каждом примере тем 5, 10, 12; лифт не уезжает ниже этажей из текста;
+//   верный ответ не угадать по величине (место среди шести по возрастанию), в умножении неверные — только типичные ошибки.
 // Запуск: node tests/gen.js [число заданий на тему, по умолчанию 3000]   --show — показать примеры
 const { load } = require('./load');
 const G = load();
@@ -123,6 +125,46 @@ for (const t of G.TOPICS) {
     if (i < 4) examples.push(`${t.id}. ${task.story || task.q} ${G.plain(task.x || '')} ${G.plain(task.x2 || '')} → ${task.opts.map((x) => (x.ok ? '[' : '') + G.plain(x.h) + (x.ok ? ']' : '')).join(' ; ')}`);
   }
   console.log(`  тема ${String(t.id).padStart(2)} ${t.t}: ${total - n0} заданий`);
+}
+// решения от 24.12.2026: считаем по записи, которую видит ученик, — по 4000 заданий темы
+const val = (o) => optNum(o.h).v;
+const share = (x, n) => (x / n * 100).toFixed(1) + ' %';
+for (const t of G.TOPICS) {
+  const M = 4000, place = [0, 0, 0, 0, 0, 0], wrong = [];
+  let pos = 0, neg = 0, lifts = 0;
+  G.seedRnd(5000 + t.id);
+  for (let i = 0; i < M; i++) {
+    const k = G.genTask(t.id, null, null);
+    if (k.chk.t === 'sign') continue; // там варианты — выражения, и нужный знак по условию один
+    const right = val(k.opts.find((o) => o.ok)), x = G.plain(k.x || ''), note = (x || k.story) + ' → ' + right;
+    place[k.opts.map(val).sort((a, b) => a - b).indexOf(right)]++;
+    if (right > 0) pos++; else if (right < 0) neg++;
+    if (t.id === 5) { // суммы по ходу счёта: первое число, первые два, …
+      const parts = x.split(/ (?=[+−] )/);
+      if (!parts.some((_, j) => calc(parts.slice(0, j + 1).join(' ')) < 0)) wrong.push('нигде нет отрицательного числа: ' + note);
+    }
+    if ((t.id === 10 || t.id === 12) && !/(^|\()−\d/.test(x)) wrong.push('нет отрицательного числа: ' + note);
+    if (t.id === 3) {
+      const [a, b] = x.split(' × ').map((s) => calc(s)), s = Math.sign(right), A = Math.abs(a), B = Math.abs(b);
+      const typical = new Set([-right, a + b, A + B, -(A + B)]);
+      for (const [p, q] of [[1, 0], [0, 1], [1, 1], [2, 0], [0, 2]]) { typical.add(s * (A + p) * (B + q)); if (p < 2 && q < 2) typical.add(s * (A - p) * (B - q)); }
+      const odd = k.opts.filter((o) => !o.ok && !typical.has(val(o)));
+      if (odd.length) wrong.push('вариант — не типичная ошибка: ' + odd.map(val) + ' | ' + note);
+      if (!k.opts.some((o) => val(o) === -right)) wrong.push('нет варианта с ошибкой в знаке: ' + note);
+    }
+    const lift = (k.story || '').match(/below it: (.*?)\. A lift is on floor (\d+)\. It goes down (\d+) floors/);
+    if (lift) {
+      lifts++;
+      const low = Math.min(...lift[1].split(', ').map((s) => calc(s)));
+      if (+lift[2] - +lift[3] !== right || right < low || right >= 0) wrong.push('такого этажа в доме нет: ' + note);
+    }
+  }
+  if (wrong.length) bad(`тема ${t.id}: ${wrong.length} из ${M} — ${wrong[0]}`);
+  if (t.id === 7 || t.id === 11) continue;
+  const max = Math.max(...place), lim = t.id === 3 ? 25 : 35;
+  if (max / M * 100 > lim) bad(`тема ${t.id}: верный ответ слишком часто на одном месте по величине — ${place.map((x) => share(x, M)).join(' / ')} (не больше ${lim} %)`);
+  if (t.id === 5 && Math.abs(pos - neg) / M > 0.1) bad(`тема 5: ответы перекошены — положительных ${share(pos, M)}, отрицательных ${share(neg, M)}`);
+  if (t.id === 15 && !lifts) bad('тема 15: задачи про лифт не встретились или текст изменился');
 }
 // разнообразие: в каждой теме мало повторов
 for (const t of G.TOPICS) {
