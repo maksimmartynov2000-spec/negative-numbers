@@ -13,7 +13,7 @@
 // Срез: { t: {тема: [n, ok, st, m, t]}, d: {номер дня: [n, ok, s, [освоены], [темы]]}, x: [[d, n, ok, уровни + 16 × разделы]], c }
 const CLOUD_URL = 'https://trainer-sync.math-trainers.workers.dev/v1/sync';
 const CLOUD_ACC_URL = CLOUD_URL.replace(/sync$/, 'accounts');
-const CLOUD_APP = 'neg';
+const CLOUD_APP = APP.id;
 const CLOUD_MAX = 30000; // знаков в запросе (сервер принимает до 32 КБ)
 
 const emptySlice = () => ({ t: {}, d: {}, x: [], c: null });
@@ -101,7 +101,7 @@ function sanitizeCloud(c) {
 }
 // Отключили. Счёт устройства продолжается в p.off: подключат тем же кодом к тому же аккаунту — отправится ровно то, чего на сервере нет.
 // Самого кода в p.off нет, только метка, чтобы узнать его.
-const codeTag = (code) => { let h = 2166136261; for (const x of 'neg' + code) h = Math.imul(h ^ x.charCodeAt(0), 16777619) >>> 0; return h % 65536; };
+const codeTag = (code) => { let h = 2166136261; for (const x of APP.id + code) h = Math.imul(h ^ x.charCodeAt(0), 16777619) >>> 0; return h % 65536; };
 function cloudDrop(p) {
   const c = Object.assign({}, p.cloud, { tag: codeTag(p.cloud.code), err: '', dirty: true });
   delete c.code; delete p.cloud;
@@ -255,6 +255,8 @@ async function cloudAccounts(code) {
   return { ok: 1, list };
 }
 const hasWork = (p) => Object.values(p.topics).some((r) => r.n > 0) || p.mixes.length > 0;
+// отключённый профиль с прогрессом этого аккаунта: его счёт продолжится, поэтому открываем его, а не новый
+const cloudBack = (code, acc) => Object.values(DB.profiles).find((x) => !x.cloud && x.off && x.off.acc === acc && x.off.tag === codeTag(code));
 const cloudTwin = (code, acc, but) => Object.values(DB.profiles).find((x) => x !== but && x.cloud && x.cloud.code === code && x.cloud.acc === acc);
 // Что будет, если подключить профиль к аккаунту acc кода code:
 //   taken — он уже открыт в другом профиле; same — и так подключён; join — прогресс профиля добавится в аккаунт;
@@ -269,7 +271,7 @@ function cloudPlan(p, code, acc) {
 const cloudRead = (c) => cloudPost(cloudBody(Object.assign({}, c, { own: emptySlice(), base: null, paste: null })));
 const linkErr = (e) => (e === 'net' ? 'Нет связи с облаком. Код не сохранён — попробуйте, когда будет интернет.' : CLOUD_ERR[e] || 'Облако сейчас не отвечает. Попробуйте позже.');
 const CODE_BAD = 'В личном коде 8 букв и цифр, например ABCD-2345. Букв O, I, L и цифр 0, 1 в нём не бывает.';
-const isProgressCode = (text) => /NEG1\./i.test(text);
+const isProgressCode = (text) => String(text || '').toUpperCase().includes(APP.code);
 const LINK_FAIL = 'Не получилось подключить. Попробуйте ещё раз.';
 
 // Подключить профиль к аккаунту кода. Код сохраняется, только когда сервер его принял. → '' или текст ошибки
@@ -314,12 +316,15 @@ async function cloudMove(p, code, acc) {
   saveDb();
   return '';
 }
-// Открыть аккаунт отдельным профилем → { p } или { err }
-async function cloudOpen(name, code, acc) {
+// Открыть аккаунт отдельным профилем → { p } или { err }. still — нужен ли ещё ответ: нет — {} и ничего не добавлено
+async function cloudOpen(name, code, acc, still) {
   if (cloudTwin(code, acc)) return { err: ACC_T.errTaken(cloudTwin(code, acc).name, acc) };
+  const back = cloudBack(code, acc);
+  if (back) { const err = await cloudLink(back, code, acc); return err ? { err: err === linkErr('net') ? ACC_T.errNet : err } : { p: back }; }
   const p = newProfile(name), c = newCloud(p, code, acc);
   c.base = null; c.dirty = false;
   const res = await cloudRead(c);
+  if (still && !still()) return {};
   if (!res.ok) return { err: res.error === 'net' ? ACC_T.errNet : CLOUD_ERR[res.error] || ACC_T.errBusy };
   if (cloudTwin(code, acc)) return { err: ACC_T.errTaken(cloudTwin(code, acc).name, acc) };
   p.cloud = c;

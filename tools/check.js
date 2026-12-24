@@ -25,6 +25,7 @@ fs.mkdirSync(WORK, { recursive: true });
 
 // Что лежит в репозитории, но самому приложению не нужно. Всё остальное должно быть в списке FILES в sw.js.
 const NOT_SITE = [/^sw\.js$/, /^tools\//, /^tests\//, /^src\//, /(^|\/)\./, /\.md$/i, /^LICENSE/i, /^CNAME$/];
+const V7 = '6d5caa1'; // версия 7 — последняя с прежним окном «Ученик»
 const V6 = '819af6a'; // версия 6 — последняя без аккаунтов
 const V1 = 'ad05e38'; // последний коммит до версии 4 (номера ещё не было) — у учеников на устройствах стоит она
 
@@ -120,6 +121,9 @@ const same = (page) => page.evaluate(() => window.__same === true);
 const caches_ = (page) => page.evaluate(async () => (await caches.keys()).sort());
 const check = (page) => page.evaluate(() => window.__upd.check());
 const till = (page, key, v) => page.waitForFunction(([k, v]) => window.__upd && window.__upd[k] === v, [key, v], { timeout: 8000 }).then(() => true, () => false);
+// «Настройки» → «Дополнительно» → страница: code, move, copies, add
+const openSet = async (page, name) => { if (await page.isVisible('#sheet')) await page.click('#sheet [data-act="close"]'); await page.click('#tSet'); if (name) await page.click(`[data-act="setpage"][data-page="${name}"]`); };
+const openPaste = async (page) => { await openSet(page, 'move'); await page.click('[data-act="paste"]'); };
 const noSplash = (page) => page.waitForFunction(() => window.__app.splashGone() && !document.getElementById('splash'), null, { timeout: 20000 });
 const setVis = (page, state) => page.evaluate((s) => {
   Object.defineProperty(document, 'visibilityState', { get: () => s, configurable: true });
@@ -227,6 +231,8 @@ for (const [name, w, h] of QUICK ? DEVICES.slice(0, 2) : DEVICES) {
       // окно ученика
       await page.click('#tMe'); await page.waitForTimeout(50);
       await layoutOk(ok, page, L + ' ученик', w); await shot('4me');
+      await openSet(page); await layoutOk(ok, page, L + ' настройки', w); await shot('4set');
+      for (const s of ['code', 'move', 'copies', 'add']) { await openSet(page, s); await layoutOk(ok, page, `${L} настройки ${s}`, w); await shot('4set-' + s); }
       await page.click('[data-act="close"]');
       // микс
       await page.click('.tab[data-tab="mix"]');
@@ -269,9 +275,9 @@ section('сохранение и код прогресса', async (T, browser, 
   ok(text.length < 4096, `текст помещается в сообщение Telegram (${text.length} < 4096)`);
   await page.click('[data-act="close"]');
   // добавить ученика и вставить код Пети — объединение с тем же именем
-  await page.click('#tMe'); await page.click('[data-act="add"]'); await page.fill('#inNew', 'Маша'); await page.click('[data-act="addok"]');
+  await openSet(page, 'add'); await page.fill('#inNew', 'Маша'); await page.click('[data-act="addok"]');
   ok(await page.evaluate(() => window.__app.me().name) === 'Маша', 'добавлен второй ученик');
-  await page.click('#tMe'); await page.click('[data-act="paste"]');
+  await openPaste(page);
   await page.fill('#inCode', 'вот мой код: ' + text.match(/NEG1\.[A-Za-z0-9_-]+/)[0] + ' спасибо');
   await page.click('[data-act="readcode"]');
   ok(await page.isVisible('[data-act="merge"]'), 'код прочитан, предложено объединить с Петей');
@@ -281,7 +287,7 @@ section('сохранение и код прогресса', async (T, browser, 
   ok(await page.evaluate(() => Object.keys(window.__app.db().profiles).length === 2), 'на устройстве два ученика');
   ok(await page.evaluate(() => JSON.parse(localStorage.getItem('neg:bak')).length >= 1), 'перед загрузкой кода сделана копия');
   // испорченный код
-  await page.click('#tMe'); await page.click('[data-act="paste"]');
+  await openPaste(page);
   await page.fill('#inCode', text.match(/NEG1\.[A-Za-z0-9_-]+/)[0].slice(0, -3) + 'AAA');
   await page.click('[data-act="readcode"]');
   ok(await page.isVisible('.sheet .fb.no'), 'испорченный код — понятная ошибка');
@@ -508,14 +514,16 @@ section('обновление: свой экран', async (T, browser, ok) => {
   await next('итог микса', async () => { ok(await page.isVisible('.score') && await page.evaluate(() => window.__app.me().mixes.length === 1), 'микс записан один раз'); });
   await page.click('[data-act="back"]');
   // окна
-  await page.click('#tMe');
+  await openSet(page);
   ok(new RegExp('Версия ' + VER + '(?![\\d·.-])').test(await page.textContent('#sheet')), `человек видит «Версия ${VER}»`);
   await page.click('[data-act="upd"]');
   await page.waitForFunction(() => !document.getElementById('toast').hidden);
   ok(await page.textContent('#toast') === 'Это последняя версия', '«проверить обновление»: последняя версия');
   await page.waitForFunction(() => document.getElementById('toast').hidden, null, { timeout: 6000 });
-  await next('окно «Ученик»', async () => { ok(await page.isVisible('#sheet [data-act="share"]'), 'окно «Ученик» открыто снова'); });
-  await page.click('[data-act="paste"]');
+  await next('настройки', async () => { ok(await page.isVisible('#sheet [data-act="upd"]'), '«Настройки» открыты снова'); });
+  await openSet(page, 'copies'); await next('страница настроек', async () => { ok(await page.isVisible('#sheet [data-act="restore"], #sheet [data-act="setback"]') && /Вернуть копию/.test(await page.textContent('#sheet h2')), 'та же страница «Настроек» открыта снова'); });
+  await page.click('[data-act="close"]'); await page.click('#tMe'); await next('окно «Ученик»', async () => { ok(await page.isVisible('#sheet [data-act="rename"]'), 'окно «Ученик» открыто снова'); });
+  await openPaste(page);
   await page.waitForTimeout(100);
   await page.fill('#inCode', 'NEG1.начал');
   await page.evaluate(() => document.activeElement.blur());
@@ -612,7 +620,7 @@ section('облако', async (T, browser, ok) => {
   const n = (page) => page.evaluate(() => { const p = window.__app.me(); return Object.values(p.topics).reduce((a, r) => a + r.n, 0); });
   const connect = async (page, code, acc = 3) => { // acc — какой аккаунт выбрать; без него проверки ниже — про «Самостоятельно», как до версии 7
     if (!await page.isVisible('#sheet')) await page.click('#tMe');
-    if (!await page.isVisible('#inCloud')) await page.click('[data-act="cloudin"]');
+    if (!await page.isVisible('#inCloud')) { await openSet(page, 'code'); await page.click('[data-act="codeother"]'); }
     await page.fill('#inCloud', code); await page.press('#inCloud', 'Enter');
     const idle = () => page.waitForFunction(() => !window.__app.ui.linking, null, { timeout: 25000 });
     await idle();
@@ -628,16 +636,15 @@ section('облако', async (T, browser, ok) => {
   const saved = (page) => page.waitForFunction(() => { const c = window.__app.me().cloud; return c && !c.dirty && !c.err; }, null, { timeout: 15000 }).then(() => true, () => false);
 
   const cards = (page) => page.evaluate(() => [...document.querySelectorAll('#sheet .card h3')].map((x) => x.textContent.trim()));
-  const inCard = (page, title) => page.evaluate((t) => ['share', 'paste'].every((x) => { const l = document.querySelectorAll(`#sheet [data-act="${x}"]`); return l.length === 1 && l[0].closest('.card').querySelector('h3').textContent === t; }), title);
 
   const [a, b] = await Promise.all([device(393, 852, { hasTouch: true }), device(834, 1194, { colorScheme: 'dark' })]);
   const shot = async (page, name) => { await page.evaluate(() => { const c = document.getElementById('cloud'); if (c) c.scrollIntoView({ block: 'center' }); }); await layoutOk(ok, page, 'облако ' + name, page.viewportSize().width); await page.screenshot({ path: path.join(WORK, `cloud-${name}.png`) }); };
   await start(a, 'Аня'); await solve(a, 1, 3);
   ok(sent.length === 0, 'без личного кода на сервер ничего не уходит');
   await a.click('#tMe'); await shot(a, 'нет');
-  ok(eq(await cards(a), ['Прогресс', 'Облако', 'Ученики на этом устройстве', 'Тема оформления', 'Копии на устройстве']) && await inCard(a, 'Прогресс'), 'без кода окно прежнее: «Отправить прогресс» и «Вставить код» наверху');
+  ok(eq(await cards(a), ['Личный код']) && await a.locator('#sheet [data-act="share"]').count() === 0, 'без кода в окне только имя, числа и «Личный код»');
   await connect(a, 'ABC'); ok(/8 букв и цифр/.test(await err(a)), 'короткий код — понятная ошибка');
-  ok(await a.evaluate(() => window.__app.busy()), 'открыто поле кода — обновление ждёт');
+  ok(await a.evaluate(() => window.__app.busy()), 'код набран — обновление ждёт');
   await connect(a, WRONG); ok(/Такого личного кода нет/.test(await err(a)), 'неизвестный код — понятная ошибка');
   ok(await a.inputValue('#inCloud') === WRONG, 'введённое на месте'); await shot(a, 'ошибка');
   net = false; await connect(a, CODE); ok(/Нет связи/.test(await err(a)) && await a.evaluate(() => !window.__app.me().cloud), 'нет связи — код не сохранён'); net = true;
@@ -645,9 +652,8 @@ section('облако', async (T, browser, ok) => {
   await connect(a, ' ' + CODE.toLowerCase().replace(/(.{4})/, '$1-') + ' ');
   ok(await a.evaluate((c) => window.__app.me().cloud && window.__app.me().cloud.code === c, CODE) && await n(a) === 3, 'код принят со второй попытки (первый запрос завис), прогресс на месте');
   await shot(a, 'подключено');
-  ok(eq(await cards(a), ['Облако подключено', 'Ученики на этом устройстве', 'Тема оформления', 'Копии на устройстве', 'Запасной код']) && await inCard(a, 'Запасной код'), 'подключён: те же кнопки внизу окна, под заголовком «Запасной код»');
-  await a.evaluate(() => document.getElementById('spare').scrollIntoView({ block: 'end' })); await a.screenshot({ path: path.join(WORK, 'cloud-запасной.png') });
-  await a.click('[data-act="cloudshow"]'); await shot(a, 'код');
+  ok(eq(await cards(a), ['Аккаунт']) && await a.textContent('#cloudLine') === 'Сохранено в облаке', 'подключён: имя, числа, аккаунты и строка «Сохранено в облаке»');
+  await openSet(a, 'code'); ok(await a.locator('#myCode').count() === 0, 'код сразу не виден'); await a.click('[data-act="codeshow"]'); await a.screenshot({ path: path.join(WORK, 'cloud-код.png') });
   ok((await a.textContent('#myCode')).replace('-', '') === CODE, 'код можно посмотреть');
   await close(a);
 
@@ -662,13 +668,13 @@ section('облако', async (T, browser, ok) => {
   // без связи
   net = false;
   await solve(a, 3, 2); let was = await n(a);
-  await a.click('#tMe'); await a.click('[data-act="cloudnow"]');
+  await a.click('#tMe');
   await a.waitForFunction(() => !!window.__app.me().cloud.err);
-  ok(await n(a) === was && /отправится сам/.test(await a.textContent('#cloud .warn')), 'без связи прогресс на устройстве, об этом сказано'); await shot(a, 'без-связи');
+  ok(await n(a) === was && await a.textContent('#cloudLine') === 'Сохранится, когда будет интернет', 'без связи прогресс на устройстве, об этом сказано'); await shot(a, 'без-связи');
   await a.reload(); await noSplash(a); ok(await n(a) === was, 'перезагрузка без связи — прогресс на месте');
   net = true; await a.evaluate(() => window.dispatchEvent(new Event('online')));
   ok(await saved(a), 'связь появилась — отправилось само');
-  await b.click('#tMe'); await b.click('[data-act="cloudnow"]'); await saved(b);
+  await b.click('#tMe'); await saved(b);
   await b.waitForFunction((k) => Object.values(window.__app.me().topics).reduce((s, r) => s + r.n, 0) === k, was, { timeout: 8000 }).catch(() => {});
   ok(await n(b) === was, `итог на устройствах один: ${was} (${await n(b)})`); await close(b);
   // задание под пальцами не меняется, когда приходит ответ
@@ -687,24 +693,24 @@ section('облако', async (T, browser, ok) => {
   await a.evaluate(() => { navigator.share = undefined; }); await a.click('[data-act="share"]');
   const text = await a.inputValue('#outCode'); await close(a);
   ok(/NEG1\./.test(text) && !text.includes(CODE), 'отчёт с кодом NEG1 на месте, личного кода в нём нет');
-  await b.click('#tMe'); await b.click('[data-act="paste"]'); await b.fill('#inCode', text); await b.click('[data-act="readcode"]'); await b.click('[data-act="merge"]');
+  await openPaste(b); await b.fill('#inCode', text); await b.click('[data-act="readcode"]'); await b.click('[data-act="merge"]');
   ok(await saved(b) && await n(b) === was, 'вставили код NEG1 в подключённый профиль — не удвоилось');
   // второй ученик на том же устройстве
-  await a.click('#tMe'); await a.click('[data-act="add"]'); await a.fill('#inNew', 'Ваня'); await a.click('[data-act="addok"]');
+  await openSet(a, 'add'); await a.fill('#inNew', 'Ваня'); await a.click('[data-act="addok"]');
   await connect(a, CODE); ok(/«Самостоятельно» этого кода уже открыт.*«Аня»/.test(await a.textContent('#sheet .fb.no')), 'тот же код и тот же аккаунт второму ученику нельзя'); await close(a);
   await connect(a, CODE2); ok(await n(a) === 0 && await a.evaluate(() => !!window.__app.me().cloud), 'у второго свой код и свой прогресс'); await close(a);
   await solve(a, 5, 1); await a.evaluate(() => window.dispatchEvent(new Event('pagehide'))); await saved(a);
   // копия: вернули — новые ответы считаются
-  await a.click('#tMe'); await a.click('#sheet [data-act="switch"]:not(:has(.pill.g))');
-  await a.click('#tMe'); await a.click('#sheet [data-act="restore"]');
+  await a.click('#tMe'); await a.click('#sheet [data-act="switch"]');
+  await openSet(a, 'copies'); await a.click('#sheet [data-act="restore"]');
   await a.waitForTimeout(500); ok(await saved(a), 'копию вернули — профиль подключён');
-  if (await a.evaluate(() => window.__app.me().name) !== 'Аня') { await a.click('#tMe'); await a.click('#sheet [data-act="switch"]:not(:has(.pill.g))'); await saved(a); }
+  if (await a.evaluate(() => window.__app.me().name) !== 'Аня') { await a.click('#tMe'); await a.click('#sheet [data-act="switch"]'); await saved(a); }
   ok(await n(a) === was, `после возврата копии прогресс из облака вернулся (${await n(a)})`);
   await solve(a, 6, 2); await setVis(a, 'hidden'); await saved(a); await setVis(a, 'visible');
   await setVis(b, 'hidden'); await setVis(b, 'visible'); await b.waitForTimeout(700);
   ok(await n(a) === was + 2 && await n(b) === was + 2, `новые ответы после копии дошли (${await n(a)}, ${await n(b)})`);
   // отключение
-  await a.click('#tMe'); await a.click('[data-act="cloudoff"]');
+  await openSet(a, 'code'); await a.click('[data-act="codeoffask"]'); ok((await a.textContent('#sheet')).replace('-', '').includes(CODE), 'перед отключением показан код, чтобы не потерять'); await a.click('[data-act="codeoff"]');
   ok(await a.evaluate(() => !window.__app.me().cloud) && await n(a) === was + 2, 'отключили — прогресс остался'); await close(a);
   const k = sent.length; await solve(a, 7, 1); await setVis(a, 'hidden'); await a.waitForTimeout(300); await setVis(a, 'visible');
   ok(!sent.slice(k).some((t) => t.includes(CODE)), 'после отключения ничего не уходит');
@@ -721,11 +727,9 @@ for (const [w, h] of [[360, 640], [852, 393]]) {
     await ctx.addInitScript((d) => localStorage.setItem('neg:db', JSON.stringify(d)), S);
     const page = await ctx.newPage();
     await page.goto(T.origin + '/'); await noSplash(page);
-    await page.click('#tMe'); await page.waitForTimeout(300);
-    for (const s of ['cloudshow', 'cloudin']) {
-      await page.click(`[data-act="${s}"]`); await page.waitForTimeout(100);
+    for (const s of ['codeshow', 'codeother', 'codeoffask']) {
+      await openSet(page, 'code'); await page.click(`[data-act="${s}"]`); await page.waitForTimeout(100);
       await layoutOk(ok, page, `облако ${w}×${h} ${s}`, w);
-      await page.evaluate(() => document.getElementById('cloud').scrollIntoView({ block: 'center' }));
       await page.screenshot({ path: path.join(WORK, `cloud-${w}-${s}.png`) });
     }
     await ctx.close();
@@ -752,8 +756,11 @@ const accPage = async (T, browser, sync, opt, st = {}) => {
     await page.click('#abBack');
   };
   page.idle = () => page.waitForFunction(() => !window.__app.ui.linking, null, { timeout: 40000 });
-  page.code = async (c) => { if (!await page.isVisible('#sheet')) await page.click('#tMe'); await page.click('[data-act="cloudin"]'); await page.fill('#inCloud', c); await page.press('#inCloud', 'Enter'); await page.idle(); };
+  page.code = async (c) => { if (!await page.isVisible('#inCloud')) { if (await page.isVisible('#sheet')) await page.click('#sheet [data-act="close"]'); await page.click('#tMe'); if (await page.isVisible('[data-act="cloudin"]')) await page.click('[data-act="cloudin"]'); /* версии до 8-й */ } await page.fill('#inCloud', c); await page.press('#inCloud', 'Enter'); await page.idle(); };
   page.pick = async (a) => { await page.click(`[data-acc="${a}"]`); await page.idle(); };
+  // касание строки аккаунта в окне «Ученик»
+  page.sw = async (a) => { if (!await page.isVisible('#sheet')) await page.click('#tMe'); await page.click(`[data-act="meacc"][data-acc="${a}"]`); await page.waitForFunction(() => !window.__app.waiting(), null, { timeout: 40000 }); };
+  page.rows = () => page.evaluate(() => [...document.querySelectorAll('[data-act="meacc"]')].map((b) => [...b.children].map((x) => x.textContent).join(': ')).join(' | '));
   page.act = async (a) => { await page.click(`#sheet [data-act="${a}"]`); await page.idle(); };
   page.list = () => page.evaluate(() => Object.values(window.__app.db().profiles).map((p) => p.name + (p.cloud ? p.cloud.acc : '-') + ':' + Object.values(p.topics).reduce((s, r) => s + r.n, 0)).sort().join(' '));
   page.who = () => page.evaluate(() => { const w = document.querySelector('.today .who'); return w ? w.textContent : ''; });
@@ -762,59 +769,103 @@ const accPage = async (T, browser, sync, opt, st = {}) => {
 };
 const accSrv = (codes) => (SYNC ? null : fakeSync(codes || CODES.slice(0, 2)));
 
-section('v7: аккаунты', async (T, browser, ok) => {
+section('v8: окно «Ученик»', async (T, browser, ok) => {
   const [CODE] = CODES, sync = accSrv(), a = await accPage(T, browser, sync);
+  const list = (n) => (page) => page.waitForFunction((k) => document.querySelectorAll('[data-act="meacc"]').length === k && !/…/.test(document.querySelector('#cloud .plist').textContent), n, { timeout: 8000 }).catch(() => {});
   await a.start('Аня'); await a.solve(1, 3);
   ok(await a.who() === '' && /Аня · /.test(await a.textContent('.today .small')), 'без облака главный экран прежний');
+  await a.click('#tMe'); ok(await a.isVisible('#inCloud') && await a.locator('#others').count() === 0 && await a.locator('[data-act="meacc"]').count() === 0, 'без кода: поле для кода, других учеников нет — блока нет');
   await a.code(CODE);
-  ok(await a.locator('.accs .acc').count() === 3 && (await a.locator('.accs').textContent()).split('Пока пусто').length === 4 && a.st.sent.every(([list]) => list), 'после кода — три аккаунта, все пусты; прогресс ещё не ушёл');
-  ok(await a.evaluate(() => window.__app.busy() && !window.__app.me().cloud), 'идёт выбор — обновление ждёт, код не сохранён');
+  ok(await a.locator('.accs .acc').count() === 3 && (await a.locator('.accs').textContent()).split('Пока пусто').length === 4 && a.st.sent.every(([l]) => l), 'после кода — три аккаунта, все пусты; прогресс ещё не ушёл');
   await a.act('close'); ok(await a.list() === 'Аня-:3', 'закрыли окно посреди выбора — ничего не изменилось');
-  await a.code(CODE); await a.pick(1);
-  ok(/3 задания/.test(await a.textContent('#sheet')) && /добавится в аккаунт «На уроке»/.test(await a.textContent('#sheet')), 'в профиле есть прогресс — сказано, что с ним станет');
-  // обрыв посреди выбора
-  a.st.net = false; await a.act('accgo');
-  ok(/Нет связи/.test(await a.textContent('#sheet .fb.no')) && await a.list() === 'Аня-:3', 'связь оборвалась — понятный текст, профиль прежний'); a.st.net = true;
-  await a.act('accgo'); ok(await a.isHidden('#sheet') && await a.who() === 'АняНа уроке' && await a.list() === 'Аня1:3', 'подключили: на главном экране имя и аккаунт');
-  await a.click('#tMe'); ok(/Аня\s*На уроке/.test(await a.textContent('.sh-head h2')) && /На уроке/.test(await a.textContent('#cloud')), 'и в окне «Ученик»');
-  // вторая запись на том же коде
-  await a.act('acclist'); ok(await a.isDisabled('[data-acc="1"]') && /3 задания, верно 100% · сегодня/.test(await a.textContent('[data-acc="1"]')) && /Открыт в этом профиле/.test(await a.textContent('[data-acc="1"]')), 'список: сколько сделано и когда, свой отмечен');
-  await a.pick(2); ok(/из аккаунта «На уроке» в аккаунт «Домашка»/.test(await a.textContent('#sheet')) && /3 задания\) останется в облаке/.test(await a.textContent('#sheet')), 'смена аккаунта: сказано, что станет с прогрессом');
-  await a.act('accapart'); ok(await a.list() === 'Аня1:3 Аня2:0' && await a.who() === 'АняДомашка', '«Домашка» открыта отдельным профилем, «На уроке» на месте');
+  await a.code(CODE); await a.pick(1); ok(/добавится в аккаунт «На уроке»/.test(await a.textContent('#sheet')), 'в профиле есть прогресс — сказано, что с ним станет');
+  a.st.net = false; await a.act('accgo'); ok(/Нет связи/.test(await a.textContent('#sheet .fb.no')) && await a.list() === 'Аня-:3', 'связь оборвалась — понятный текст, профиль прежний'); a.st.net = true;
+  await a.act('accgo'); ok(await a.who() === 'АняНа уроке' && await a.list() === 'Аня1:3', 'подключили');
+  // три строки
+  await a.click('#tMe'); await list(3)(a); await a.saved();
+  ok(await a.rows() === 'На уроке: сейчас | Домашка: пока пусто | Самостоятельно: пока пусто', 'три аккаунта: текущий и пустые: ' + await a.rows());
+  await a.sw(1); ok(await a.isVisible('#sheet') && await a.list() === 'Аня1:3', 'касание текущего ничего не делает');
+  // без связи новый аккаунт не открыть, прежний на месте
+  a.st.net = false; await a.sw(2); ok(/Нет связи/.test(await a.textContent('#cloud .fb.no')) && await a.list() === 'Аня1:3' && await a.evaluate(() => !window.__app.waiting()), 'нет связи — понятный текст, ничего не изменилось'); a.st.net = true;
+  const k = a.st.sent.length; await a.sw(2); ok(await a.list() === 'Аня1:3 Аня2:0' && await a.who() === 'АняДомашка' && await a.isHidden('#sheet'), '«Домашка» открылась сразу: отдельный профиль, то же имя, прогресс не перенёсся');
+  ok(a.st.sent.slice(k).every(([, x]) => !x.includes('"base"') || JSON.parse(x).acc !== 2), 'прогресс «На уроке» в «Домашку» не уходил');
   await a.solve(2, 2);
-  await a.click('#tMe'); ok(await a.evaluate(() => [...document.querySelectorAll('.plist [data-act="switch"] .who')].map((x) => x.textContent).sort().join()) === 'АняДомашка,АняНа уроке', 'в списке учеников видно, кто где');
-  await a.act('acclist'); await a.pick(1); ok(/«На уроке» этого кода уже открыт на этом устройстве: профиль «Аня»/.test(await a.textContent('#sheet .fb.no')) && await a.list() === 'Аня1:3 Аня2:2', 'занятый аккаунт — отказ с понятным текстом');
-  // смена аккаунта в профиле и обратно
-  await a.pick(3); await a.act('accgo'); ok(await a.list() === 'Аня1:3 Аня3:0' && await a.who() === 'АняСамостоятельно', 'перешли в «Самостоятельно»: пусто, ничего не скопировалось');
-  await a.solve(3, 1); await a.click('#tMe'); await a.act('acclist'); await a.pick(2); await a.act('accgo');
-  ok(await a.list() === 'Аня1:3 Аня2:2', 'вернулись в «Домашку» — прогресс на месте');
-  await a.click('#tMe'); await a.act('acclist'); await a.pick(3); a.st.net = false; await a.act('accgo');
-  ok(/ещё не сохранён в облаке/.test(await a.textContent('#sheet .fb.no')) && await a.list() === 'Аня1:3 Аня2:2', 'нет связи — аккаунт не сменился, прогресс на месте'); a.st.net = true; await a.act('close');
+  a.st.net = false; await a.sw(1); ok(await a.who() === 'АняНа уроке', 'без связи открытый раньше аккаунт переключается'); await a.click('#tMe'); await list(3)(a);
+  ok(/Домашка: 2 задания/.test(await a.rows()), 'у другого аккаунта — число заданий'); a.st.net = true; await a.act('close'); await a.evaluate(() => window.dispatchEvent(new Event('online')));
+  // имя — у всех аккаунтов кода
+  await a.click('#tMe'); await a.act('rename'); ok(await a.evaluate(() => window.__app.busy() && document.activeElement.id === 'inRen'), 'меняют имя — обновление ждёт');
+  await a.fill('#inRen', 'Анна'); await a.press('#inRen', 'Enter'); ok(await a.list() === 'Анна1:3 Анна2:2', 'имя поменялось у всех аккаунтов кода'); await a.act('close');
+  // посреди микса
+  await a.click('.tab[data-tab="mix"]'); await a.click('[data-act="mixstart"]'); await a.waitForTimeout(360); await a.click('.opt[data-opt="0"]'); await a.click('#bNext'); await a.click('#abBack');
+  await a.sw(2); ok(await a.list() === 'Анна1:4 Анна2:2' && await a.evaluate(() => !window.__app.me().run), 'посреди микса: в другом аккаунте этого микса нет');
+  await a.sw(1); await a.click('.tab[data-tab="mix"]'); ok(await a.isVisible('[data-act="mixgo"]') && await a.evaluate(() => window.__app.me().run.i === 1), 'вернулись — микс продолжается с того же места'); await a.click('.tab[data-tab="prog"]');
+  // ответ пришёл, когда уже переключились
+  a.st.slow = 1500; await a.click('#tMe'); await a.click('[data-act="meacc"][data-acc="3"]'); await a.waitForTimeout(100); await a.click('[data-act="meacc"][data-acc="2"]');
+  ok(await a.who() === 'АннаДомашка', 'не дождались одного аккаунта — открыли другой'); await a.waitForTimeout(3600); ok(await a.who() === 'АннаДомашка' && await a.list() === 'Анна1:4 Анна2:2', 'опоздавший ответ ничего не открыл и не добавил');
+  await a.solve(3, 1); await setVis(a, 'hidden'); await setVis(a, 'visible'); await a.sw(1); await a.waitForTimeout(2200); a.st.slow = 0; await a.saved();
+  ok(await a.who() === 'АннаНа уроке' && await a.list() === 'Анна1:4 Анна2:3', 'сохранение «Домашки» пришло уже на «На уроке» — ничего не смешалось');
+  // тот же код в «Настройках»
+  await openSet(a, 'code'); await a.act('codeother'); await a.fill('#inCloud', CODE); await a.press('#inCloud', 'Enter'); ok(/уже введён/.test(await a.textContent('#sheet .fb.no')), 'тот же код второй раз — подсказка, где переключать'); await a.act('close');
   // отчёт и NEG1
-  await a.evaluate(() => { navigator.share = undefined; }); await a.click('[data-act="share"]'); const text = await a.inputValue('#outCode'); await a.act('close');
-  ok(/^Negative Numbers — Аня\nАккаунт: Домашка\.\n/.test(text) && !text.includes(CODE), 'в отчёте — название аккаунта, личного кода нет');
-  await a.click('#tMe'); await a.act('paste'); await a.fill('#inCode', text); await a.act('readcode');
-  ok(await a.locator('[data-act="merge"]').count() === 1 && /«Аня · Домашка»/.test(await a.textContent('[data-act="merge"]')), 'код NEG1 из «Домашки» предлагают объединить только с «Домашкой»');
-  await a.act('merge'); await a.saved(); ok(await a.list() === 'Аня1:3 Аня2:2', 'вставили — не удвоилось');
-
-  // новое устройство: код один раз — все аккаунты
+  await a.sw(2); await a.evaluate(() => { navigator.share = undefined; }); await a.click('[data-act="share"]'); const text = await a.inputValue('#outCode'); await a.act('close');
+  ok(/^Negative Numbers — Анна\nАккаунт: Домашка\.\n/.test(text) && !text.includes(CODE), 'отчёт прежний: название аккаунта есть, личного кода нет');
+  await openPaste(a); await a.fill('#inCode', text); await a.act('readcode');
+  ok(await a.locator('[data-act="merge"]').count() === 1 && /«Анна · Домашка»/.test(await a.textContent('[data-act="merge"]')), 'код из «Домашки» предлагают объединить только с «Домашкой»');
+  await a.act('merge'); await a.saved(); ok(await a.list() === 'Анна1:4 Анна2:3', 'вставили — не удвоилось');
+  // новое устройство
   const b = await accPage(T, browser, sync, { viewport: { width: 834, height: 1194 }, colorScheme: 'dark' });
-  await b.start('Аня'); await b.code(CODE); ok(/\(3\)/.test(await b.textContent('[data-act="accall"]')), 'новое устройство: «Получить все сразу (3)»');
-  await b.screenshot({ path: path.join(WORK, 'acc-ipad-все.png') });
-  await b.act('accall'); ok(await b.list() === 'Аня1:3 Аня2:2 Аня3:1' && b.st.sent.filter(([l]) => l).length === 1 && await b.who() === 'АняНа уроке', 'код ввели один раз — все три профиля с прогрессом');
+  await b.start('Аня'); await b.code(CODE); ok(/\(2\)/.test(await b.textContent('[data-act="accall"]')), 'новое устройство: «Получить все сразу (2)»');
+  await b.act('accall'); ok(await b.list() === 'Аня1:4 Аня2:3' && await b.who() === 'АняНа уроке', 'код ввели один раз — оба профиля с прогрессом');
   await b.solve(4, 2); await setVis(b, 'hidden'); await b.saved(); await setVis(b, 'visible');
-  await a.click('#tMe'); await a.click('#sheet [data-act="switch"]:not(:has(.pill.g))'); await a.saved(); await a.waitForTimeout(300);
-  ok(await a.list() === 'Аня1:5 Аня2:2', 'решённое на втором устройстве пришло в тот же аккаунт и только в него');
-  // выбрали один — предложили остальные
-  const c = await accPage(T, browser, sync, { reducedMotion: 'reduce' });
-  await c.start('Аня'); await c.code(CODE); await c.pick(2); ok(await c.list() === 'Аня2:2' && /Домашка/.test(await c.who()) && await c.isVisible('[data-act="accmore"]'), 'выбрали «Домашку» — предложены остальные непустые');
-  await c.act('accmore'); ok(await c.list() === 'Аня1:5 Аня2:2 Аня3:1' && await c.who() === 'АняДомашка', 'добавлены отдельными профилями, на экране — выбранный');
-  // отключённый профиль не смешивается с другим аккаунтом
-  await c.click('#tMe'); await c.act('cloudoff'); await c.act('close'); ok(await c.who() === 'АняДомашка', 'отключили — видно, из какого аккаунта прогресс');
-  await c.solve(6, 1); await c.code(CODE); await c.pick(2); await c.act('accgo'); await c.saved(); ok(/Аня2:3/.test(await c.list()), 'подключили снова — решённое без облака дошло, не удвоилось');
-  ok(a.st.sent.concat(b.st.sent, c.st.sent).every(([, t]) => !/Аня|Домашка|уроке/.test(t)), 'имя и название аккаунта на сервер не уходят');
-  ok(a.errs.concat(b.errs, c.errs).length === 0, 'без ошибок JS ' + a.errs.concat(b.errs, c.errs).join('; '));
-  for (const p of [a, b, c]) await p.context().close();
+  await a.sw(1); await a.waitForTimeout(700); await a.saved(); ok(await a.list() === 'Анна1:6 Анна2:3', 'решённое на втором устройстве пришло в тот же аккаунт и только в него');
+  // другой ученик
+  await openSet(a, 'add'); await a.fill('#inNew', 'Ваня'); await a.press('#inNew', 'Enter'); await a.click('#tMe');
+  ok(await a.locator('#others [data-act="switch"]').count() === 1 && await a.textContent('#others .who') === 'АннаНа урокеДомашка', 'другие ученики: два аккаунта Анны — одной строкой');
+  await a.click('#others [data-act="switch"]'); await a.click('#tMe'); ok(await a.textContent('#others .who') === 'Ваня' && /^На уроке: |сейчас/.test(await a.rows()), 'и обратно: Ваня — в других учениках');
+  await a.act('close');
+  // отключение: у всех аккаунтов кода, прогресс и недосланное не теряются
+  await openSet(a, 'code'); await a.act('codeoffask'); await a.act('codekeep'); ok(await a.evaluate(() => !!window.__app.me().cloud), 'передумали — код на месте');
+  await a.act('codeoffask'); await a.act('codeoff'); await a.act('close'); ok(/Анна-:3 Анна-:6/.test(await a.list()), 'отключили — прогресс обоих аккаунтов остался на устройстве');
+  await a.solve(6, 1); const cur = await a.evaluate(() => window.__app.me().left), other = 3 - cur;
+  await a.code(CODE); await a.pick(cur); await a.act('accgo'); if (await a.isVisible('#sheet')) await a.act('close'); await a.saved();
+  ok(await a.evaluate(() => Object.values(window.__app.db().profiles).length) === 3, 'подключили снова — тот же профиль, лишних нет');
+  await a.click('#tMe'); await a.sw(other); await a.saved(); ok(await a.evaluate(() => Object.values(window.__app.db().profiles).length) === 3 && await a.evaluate(() => Object.values(window.__app.db().profiles).reduce((s, p) => s + Object.values(p.topics).reduce((x, r) => x + r.n, 0), 0)) === 10, 'второй аккаунт — тоже прежний профиль; ничего не потеряно и не удвоено: ' + await a.list());
+  ok(a.st.sent.concat(b.st.sent).every(([, x]) => !/Аня|Анна|Домашка|уроке/.test(x)), 'имя и название аккаунта на сервер не уходят');
+  ok(a.errs.concat(b.errs).length === 0, 'без ошибок JS ' + a.errs.concat(b.errs).join('; '));
+  for (const p of [a, b]) await p.context().close();
+});
+
+if (!SYNC) section('v8: переход с версии 7', async (T, browser, ok) => {
+  const page7 = git('show', V7 + ':index.html'); if (!page7) { ok(false, 'в истории нет версии 7'); return; }
+  const now = T.files.get('/'), all = (page) => page.evaluate(() => JSON.stringify(Object.values(window.__app.db().profiles).map((p) => [p.id, p.name, p.topics, p.days, p.mixes, p.run, p.left, p.cloud && [p.cloud.code, p.cloud.acc, p.cloud.dev, p.cloud.own.t]]).concat(window.__app.db().cur)));
+  T.files.set('/', page7);
+  const seven = async (accs) => { // профили версии 7: accs — подключённые аккаунты; пусто — без кода
+    const page = await accPage(T, browser, fakeSync(CODES.slice(0, 2)));
+    if (accs.length) { await login(page, CODES[0]); await page.click(`[data-acc="${accs[0]}"]`); await page.start('Аня'); } else await page.start('Аня');
+    await page.solve(1, 2);
+    for (const a of accs.slice(1)) { await page.click('#tMe'); await page.click('[data-act="acclist"]'); await page.idle(); await page.pick(a); await page.act('accapart'); await page.solve(a, 1); }
+    await page.saved(); return page;
+  };
+  const pages = await Promise.all([[2], [1, 2], [1, 2, 3], []].map(seven));
+  const two = await seven([]); await two.click('#tMe'); await two.click('[data-act="add"]'); await two.fill('#inNew', 'Ваня'); await two.click('[data-act="addok"]'); await two.solve(3, 1); pages.push(two);
+  const report = async (page) => { await page.evaluate(() => { navigator.share = undefined; }); await page.click('.today [data-act="share"]'); const x = await page.inputValue('#outCode'); await page.act('close'); return x; };
+  const text7 = await report(pages[1]);
+  const was = await Promise.all(pages.map(all)); T.files.set('/', now);
+  await Promise.all(pages.map((p) => again(T, p))); await Promise.all(pages.map((p) => p.saved()));
+  // отчёты: код из версии 7 — в версию 8 и наоборот; в тексте отличается только путь к вставке
+  const text8 = await report(pages[1]), read = async (text, want) => { const p = await accPage(T, browser, fakeSync(CODES.slice(0, 2))); await p.click('[data-act="nocode"]'); await p.click('[data-act="paste"]'); await p.fill('#inCode', text); await p.act('readcode'); await p.act('addcode'); const r = await p.list(); await p.context().close(); return r === want ? '' : r; };
+  ok(text8.replace('кнопка «Настройки» → «Перенести прогресс без интернета»', 'кнопка «Ученик» → «Вставить код»') === text7, 'отчёт прежний, поменялся только путь к вставке кода');
+  const r8 = await read(text7, 'Аня-:1'); ok(!r8, 'код из отчёта версии 7 читается в версии 8 ' + r8);
+  T.files.set('/', page7); const r7 = await read(text8, 'Аня-:1'); T.files.set('/', now); ok(!r7, 'код из отчёта версии 8 читается в версии 7 ' + r7);
+  const names = ['один аккаунт', 'два аккаунта', 'три аккаунта', 'без кода', 'два разных ученика'];
+  for (let i = 0; i < pages.length; i++) {
+    const p = pages[i]; ok(await all(p) === was[i], names[i] + ': профили, числа и подключение прежние');
+    await p.click('#tMe'); await p.waitForTimeout(500);
+    const r = await p.evaluate(() => ({ now: document.querySelectorAll('[data-act="meacc"] .pill.g').length, field: !!document.getElementById('inCloud'), others: document.querySelectorAll('#others .btn').length }));
+    ok(eq(r, i < 3 ? { now: 1, field: false, others: 0 } : { now: 0, field: true, others: i === 4 ? 1 : 0 }), names[i] + ': окно «Ученик» верное ' + JSON.stringify(r));
+    if (i === 2) { await p.sw(1); ok(/Аня1:2/.test(await p.list()) && await p.who() === 'АняНа уроке', 'три аккаунта: переключение работает'); }
+    ok(!p.errs.length, 'без ошибок JS ' + p.errs.join('; ')); await p.context().close();
+  }
 });
 
 // Вход: код → аккаунт → имя; без кода → имя. Введённое не теряется, войти можно при любой ошибке
@@ -846,7 +897,7 @@ section('v7: вход по коду', async (T, browser, ok) => {
   await b.solve(2, 3); b.st.net = true; await b.evaluate(() => window.dispatchEvent(new Event('online'))); await b.saved();
   ok(await b.list() === 'Аня2:7', 'связь вернулась: прежний прогресс пришёл, новый сложился, не удвоился');
   // все аккаунты сразу
-  await b.click('#tMe'); await b.act('acclist'); await b.pick(1); await b.act('accapart'); await b.solve(3, 2); await setVis(b, 'hidden'); await b.saved(); await setVis(b, 'visible');
+  await b.sw(1); await b.solve(3, 2); await setVis(b, 'hidden'); await b.saved(); await setVis(b, 'visible');
   const c = await accPage(T, browser, sync); await login(c, CODE); await c.click('[data-act="loginall"]');
   ok(/На урокеДомашка/.test(await c.textContent('.entry .who')), '«Получить все сразу»: оба аккаунта названы'); await c.start('Аня'); await c.saved();
   await c.waitForFunction(() => Object.values(window.__app.db().profiles).every((p) => Object.keys(p.topics).length), null, { timeout: 5000 }).catch(() => {});
@@ -938,7 +989,7 @@ for (const [w, h] of [[320, 568], [393, 852], [852, 393], [834, 1194]]) for (con
     await login(a, 'ABCD'); await shot('ошибка'); a.st.net = false; await login(a, CODES[0]); await shot('нет связи'); await keyb('нет связи', '#inLogin', '[data-act="login"]'); a.st.net = true;
     await a.click('[data-act="nocode"]'); await shot('имя без кода'); await keyb('имя', '#inName', '[data-act="start"]'); await a.click('[data-act="loginback"]');
     // два непустых аккаунта
-    const z = await accPage(T, browser, sync); await login(z, CODES[0]); await z.click('[data-acc="1"]'); await z.start('Аня'); await z.solve(1, 2); await z.click('#tMe'); await z.act('acclist'); await z.pick(2); await z.act('accapart'); await z.solve(1, 1); await setVis(z, 'hidden'); await z.saved(); await z.context().close();
+    const z = await accPage(T, browser, sync); await login(z, CODES[0]); await z.click('[data-acc="1"]'); await z.start('Аня'); await z.solve(1, 2); await z.sw(2); await z.solve(1, 1); await setVis(z, 'hidden'); await z.saved(); await z.context().close();
     await login(a, CODES[0]); await shot('аккаунты'); await a.click('[data-act="loginall"]'); await shot('имя с кодом');
     ok(!a.errs.length, L + ': без ошибок JS ' + a.errs.join('; ')); await a.context().close();
   });
@@ -949,9 +1000,9 @@ section('v7: прежний сервер', async (T, browser, ok) => {
   if (SYNC) { await a.context().close(); return; }
   await a.start('Аня'); await a.solve(1, 2); await a.code(CODES[0]);
   ok(await a.locator('.accs').count() === 0 && await a.list() === 'Аня3:2', 'выбора нет, профиль подключён сразу — в «Самостоятельно»');
-  await a.act('acclist'); ok(/пока недоступен/.test(await a.textContent('#cloud .fb.no')) && await a.list() === 'Аня3:2', '«Сменить аккаунт» — понятный отказ');
+  await a.sw(1); ok(/пока недоступен/.test(await a.textContent('#cloud .fb.no')) && await a.list() === 'Аня3:2', 'касание «На уроке» — понятный отказ, ничего не открылось');
   ok(a.st.sent.filter(([l]) => !l).every(([, t]) => !('acc' in JSON.parse(t))), 'поле acc прежнему серверу не уходит');
-  sync.old = false; await a.act('acclist'); ok(await a.locator('.accs .acc').count() === 3 && /2 задания/.test(await a.textContent('[data-acc="3"]')), 'сервер обновили — выбор появился, прогресс в «Самостоятельно»');
+  sync.old = false; await a.sw(1); ok(await a.list() === 'Аня1:0 Аня3:2', 'сервер обновили — аккаунт открылся, прогресс в «Самостоятельно» на месте');
   ok(a.errs.length === 0, 'без ошибок JS ' + a.errs.join('; ')); await a.context().close();
 });
 
@@ -973,17 +1024,21 @@ section('v7: переход с версии 6', async (T, browser, ok) => {
 });
 
 for (const [w, h] of [[320, 568], [393, 852], [852, 393]]) for (const scheme of ['light', 'dark']) {
-  if (!SYNC) section(`v7: вид ${w}×${h} ${scheme}`, async (T, browser, ok) => {
+  if (!SYNC) section(`v8: вид ${w}×${h} ${scheme}`, async (T, browser, ok) => {
     const sync = accSrv(), L = `аккаунты ${w}×${h} ${scheme}`, a = await accPage(T, browser, sync, { viewport: { width: w, height: h }, colorScheme: scheme });
     const shot = async (page, name) => { await still(page); await layoutOk(ok, page, L + ' ' + name, w); await page.screenshot({ path: path.join(WORK, `acc-${w}-${scheme}-${name}.png`) }); };
+    const tight = async (name) => ok(await a.evaluate(() => { const s = document.getElementById('sheet'), r = s.getBoundingClientRect().right; return s.scrollWidth <= s.clientWidth && [...s.querySelectorAll('.card *')].every((e) => e.getBoundingClientRect().right <= e.closest('.card').getBoundingClientRect().right + 0.5 && e.scrollWidth <= e.clientWidth + 1 || /^(INPUT|B|SPAN)$/.test(e.tagName) && e.getBoundingClientRect().right <= r - 16); }), `${L} ${name}: ничего не вылезает за карточку`);
     const long = 'Александра-Константина Оченьдлиннаяфамилия';
-    await a.start(long); await a.solve(1, 2); await a.code(CODES[0]); await shot(a, 'пусто');
+    await a.start(long); await a.solve(1, 2); await a.click('#tMe'); await shot(a, 'без кода'); await a.code(CODES[0]); await shot(a, 'пусто');
     await a.pick(3); await shot(a, 'добавится'); await a.act('accgo'); await a.evaluate(() => { document.getElementById('toast').hidden = true; }); await shot(a, 'главный');
-    await a.click('#tMe'); await shot(a, 'ученик'); await a.evaluate(() => document.getElementById('cloud').scrollIntoView({ block: 'start' })); await shot(a, 'облако');
-    await a.act('acclist'); await a.pick(2); await shot(a, 'смена'); await a.act('accapart'); await a.solve(2, 1);
-    await a.click('#tMe'); await a.evaluate(() => document.querySelector('.plist').scrollIntoView({ block: 'center' })); await shot(a, 'профили');
-    await a.act('acclist'); await a.pick(3); await a.evaluate(() => { const e = document.querySelector('#sheet .fb.no'); e.scrollIntoView({ block: 'end' }); }); await shot(a, 'занят'); await a.act('close');
+    await a.sw(2); await a.solve(2, 1); await a.evaluate(() => { document.getElementById('toast').hidden = true; });
     await a.evaluate(() => window.dispatchEvent(new Event('online'))); await a.saved();
+    await a.click('#tMe'); await a.waitForTimeout(400); await tight('ученик'); await shot(a, 'ученик'); await a.act('rename'); await shot(a, 'имя'); await a.act('close');
+    a.st.net = false; await a.sw(1); await a.evaluate(() => document.querySelector('#sheet .fb.no').scrollIntoView({ block: 'center' })); await shot(a, 'нет связи'); a.st.net = true;
+    for (const s of ['', 'code', 'move', 'copies', 'add']) { await openSet(a, s); await tight('настройки ' + s); await shot(a, 'настройки ' + s); }
+    await openSet(a, 'code'); await a.act('codeoffask'); await shot(a, 'отключить'); await openSet(a, 'add'); await a.fill('#inNew', 'Ваня'); await a.act('addok'); await a.click('#tMe'); await a.evaluate(() => document.getElementById('others').scrollIntoView({ block: 'end' })); await shot(a, 'другие');
+    await a.click('#others [data-act="switch"]'); await a.evaluate(() => { const p = window.__app.me(); p.name = 'Аня'; }); await a.click('#tMe'); await a.waitForTimeout(400); await shot(a, 'обычное');
+    if (w === 393) ok(await a.evaluate(() => { const e = document.getElementById('sheet'); return e.scrollHeight <= e.clientHeight; }) && await a.locator('#others').count() === 1, `${L}: окно «Ученик» целиком, без прокрутки, даже с другим учеником`);
     const b = await accPage(T, browser, sync, { viewport: { width: w, height: h }, colorScheme: scheme });
     await b.start('Аня'); await b.code(CODES[0]); await b.evaluate(() => { document.getElementById('sheet').scrollTop = 9999; }); await shot(b, 'все'); await b.pick(3); await shot(b, 'ещё');
     // контраст названий аккаунтов на своей подложке
@@ -1116,7 +1171,7 @@ section('v5: микс, новый день, тексты', async (T, browser, ok
       ok((await page.textContent('#app .card p')).startsWith(`Решено ${i} из ${i}, верно 1`), L + ': карточка без «6 из 5»');
       if (i === 5) {
         await page.click('#tMe');
-        ok((await page.textContent('[data-act="switch"][data-id="pb"] .small')) === '1 задание', 'список учеников: «1 задание»');
+        ok((await page.textContent('#others [data-act="switch"][data-id="pb"] .small')) === '1 задание', 'список учеников: «1 задание»');
         await page.click('[data-act="close"]'); await still(page);
       }
       // версию 4 обновили на лишнем задании: его не возвращаем
@@ -1183,12 +1238,12 @@ section('v5: второе касание и окно', async (T, browser, ok) =>
     ok(!await a(), '«Дальше» в другом месте экрана нажимается без задержки');
     await page.context().close();
   })(), (async () => {
-    const page = await enterApp(T, browser);
+    const page = await enterApp(T, browser, { viewport: { width: 393, height: 420 } }); // окно короткое, на обычном телефоне прокручивать нечего
     await page.evaluate(() => window.scrollTo(0, 200)); await page.waitForTimeout(100);
-    await page.click('#tMe'); await still(page);
+    await page.click('#tSet'); await still(page);
     await page.mouse.move(196, 15); await page.mouse.wheel(0, 500); await page.waitForTimeout(300);
     ok(await page.evaluate(() => window.scrollY) === 200, 'окно открыто — страница под ним стоит');
-    await page.mouse.move(196, 600); await page.mouse.wheel(0, 300); await page.waitForTimeout(300);
+    await page.mouse.move(196, 300); await page.mouse.wheel(0, 300); await page.waitForTimeout(300);
     ok(await page.evaluate(() => document.getElementById('sheet').scrollTop) > 100, 'само окно прокручивается');
     await page.click('[data-act="close"]'); await page.waitForTimeout(300);
     ok(await page.locator('.sheet').count() === 1 && await page.evaluate(() => window.scrollY) === 200, 'окно закрыли — следов нет, прокрутка на месте');
@@ -1349,7 +1404,7 @@ section('v5: контраст и плавность', async (T, browser, ok) => 
     ok(all.every((x) => x.ms <= 200), 'все анимации — не дольше 0,2 с');
     // анимация не мешает: сразу после открытия окна кнопки работают
     await page.click('#abBack');
-    ok(await page.evaluate(() => { document.getElementById('tMe').click(); document.querySelector('[data-act="paste"]').click(); return !!document.getElementById('inCode'); }), 'во время анимации нажатия работают');
+    ok(await page.evaluate(() => { document.getElementById('tSet').click(); document.querySelector('[data-page="add"]').click(); return !!document.getElementById('inNew'); }), 'во время анимации нажатия работают');
     ok(page.errs.length === 0, 'без ошибок JS ' + page.errs.join('; '));
     await page.context().close();
   }));

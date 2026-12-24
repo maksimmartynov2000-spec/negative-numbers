@@ -38,14 +38,14 @@ function viewEntry() {
 const entryErrHtml = () => (entryErr ? '<div class="fb no" role="alert">' + esc(entryErr) + '</div>' : '');
 
 function entryCode(e) {
-  return '<div class="logo">Negative Numbers</div>'
-    + '<p class="lead">Тренажёр: примеры с отрицательными числами — от двух чисел до порядка действий и задач</p>'
+  return '<div class="logo">' + APP.name + '</div>'
+    + '<p class="lead">' + APP.lead + '</p>'
     + '<div class="card entry"><h3>' + ENTRY_T.codeTitle + '</h3><p>' + ENTRY_T.codeHint + '</p>'
     + '<input class="text" id="inLogin" type="text" aria-label="' + ENTRY_T.codeTitle + '" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" enterkeyhint="go" placeholder="ABCD-2345" value="' + esc(e.text) + '"' + (entryWait ? ' disabled' : '') + '>'
     + entryErrHtml()
     + '<button type="button" class="btn primary big wide" data-act="login"' + (entryWait ? ' disabled' : '') + '>' + (entryWait ? ENTRY_T.wait : ENTRY_T.login) + '</button>'
     + '<button type="button" class="btn ghost" data-act="nocode">' + ENTRY_T.noCode + '</button></div>'
-    + '<div class="card"><div class="exs">' + START_EX.map(([q, x]) => '<div><span class="label">' + q + '</span><span class="mx">' + render(x) + '</span></div>').join('') + '</div></div>';
+    + '<div class="card">' + APP.demo() + '</div>';
 }
 function entryAcc(e) {
   const full = ACCS.filter((a) => e.list[a]);
@@ -133,3 +133,19 @@ function entryDone() {
 // ---------- подсказка на главном экране: тем, кто пользовался приложением до входа по коду ----------
 const hintOn = () => store.get('codeHint', 1) !== 0 && !Object.values(DB.profiles).some((p) => p.cloud || p.left);
 const hintCard = () => (hintOn() ? '<section class="hint" id="codeHint"><button type="button" class="btn ghost" data-act="hintgo">' + ENTRY_T.hint + '</button><button type="button" class="sh-x" data-act="hintoff" aria-label="' + ENTRY_T.hintOff + '">✕</button></section>' : '');
+
+ENTER.inName = 'start'; ENTER.inLogin = 'login';
+Object.assign(ACTS, {
+  start: () => {
+    const name = ($('#inName').value || '').trim();
+    if (!name) { toast('Напишите имя'); $('#inName').focus(); return; }
+    entryState().name = name.slice(0, 40); entryGo(1);
+  },
+  login: () => entryLogin(),
+  nocode: () => entryNoCode(),
+  loginacc: (b) => entryPick([+b.dataset.acc]),
+  loginall: () => entryPick(ACCS.filter((a) => entryState().list[a])),
+  loginback: () => entryGo(-1),
+  hintgo: () => { meOpen(); const i = $('#inCloud'); if (i) { i.scrollIntoView({ block: 'center' }); i.focus({ preventScroll: true }); } },
+  hintoff: () => { store.set('codeHint', 0); const y = window.scrollY; show(); window.scrollTo(0, y); },
+});
