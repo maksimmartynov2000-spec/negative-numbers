@@ -205,6 +205,7 @@ function answer(i) {
     else p.run.wrong.push({ q: t.story || t.q, x: t.x, x2: t.x2 || '', your: x.h, right: t.opts.find((y) => y.ok).h, topic: t.topic });
     saveDb();
   }
+  TAP.answer = performance.now();
   UI.answered = { i, ok: x.ok, mastered: res.mastered && UI.view === 'topic', st: p.topics[t.topic].st, prevSt, wasMastered };
   show();
   const nb = $('#bNext'); if (nb) nb.focus({ preventScroll: true });
@@ -416,9 +417,20 @@ async function copyText(text) {
 }
 
 // ---------- события ----------
+// Второе касание того же места сразу после первого: экран уже сменился, и под пальцем другая кнопка (ответ → «Дальше», «Дальше» → вариант).
+// Такое касание пропускаем. Касание в другом месте работает сразу. С клавиатуры «Дальше» ждёт столько же после ответа.
+const ECHO_MS = 350, ECHO_PX = 48;
+const TAP = { t: -1e9, x: 0, y: 0, answer: -1e9 };
+function tapEcho(e, b) {
+  const next = UI.answered && !UI.sheet && !!b.closest('.next');
+  if (e.detail === 0) return next && e.timeStamp - TAP.answer < ECHO_MS;
+  if ((next || b.dataset.opt !== undefined) && e.timeStamp - TAP.t < ECHO_MS && Math.hypot(e.clientX - TAP.x, e.clientY - TAP.y) < ECHO_PX) return true;
+  TAP.t = e.timeStamp; TAP.x = e.clientX; TAP.y = e.clientY;
+  return false;
+}
 function onClick(e) {
   const b = e.target.closest('button, [data-act]');
-  if (!b || b.disabled) return;
+  if (!b || b.disabled || tapEcho(e, b)) return;
   const act = b.dataset.act;
   const p = me();
   if (b.id === 'abBack') {
@@ -502,6 +514,7 @@ function onKey(e) {
   const a = document.activeElement;
   if (a && a.matches('input, textarea')) { if (e.key === 'Enter' && a.id === 'inName') { e.preventDefault(); $('[data-act="start"]').click(); } return; }
   if (UI.view === 'topic' || UI.view === 'mixrun') {
+    if (e.repeat && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); return; } // клавишу держат: ответ и «Дальше» — разные нажатия
     if (!UI.answered && /^[1-6]$/.test(e.key)) { answer(+e.key - 1); e.preventDefault(); }
     else if (UI.answered && e.key === 'Enter' && a === document.body) { const nb = $('#bNext'); if (nb) { nb.click(); e.preventDefault(); } }
   }
