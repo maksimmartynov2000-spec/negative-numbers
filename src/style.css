@@ -1,13 +1,13 @@
-/* ===================== Algebra Basics — тихая тетрадь: тёплая бумага, тёмно-синий, янтарь (как «Brevet» и «Marta · Maths») ===================== */
+/* ===================== Negative Numbers — тихая тетрадь: тёплая бумага, тёмно-синий, янтарь (как «Brevet» и «Marta · Maths») ===================== */
 :root{
   --paper:#F5F3EE; --card:#FFFFFF; --ink:#1C2330; --muted:#5A6272; --faint:#7B8290;
   --accent:#1F3558; --accent-ink:#27457A; --accent-soft:#E9EEF6;
   --line:#E4E0D8; --grid:#ECE8E0; --chip:#F2EFE9;
-  --ok:#2F7D57; --ok-soft:#E4F1EA; --bad:#B4443C; --bad-soft:#F9E7E4; --amber:#E3A94B; --amber-ink:#8A5A0B; --amber-soft:#FBF1DC;
+  --ok:#2C7551; --ok-soft:#E4F1EA; --bad:#B4443C; --bad-soft:#F9E7E4; --amber:#E3A94B; --amber-ink:#8A5A0B; --amber-soft:#FBF1DC;
   --on-accent:#FBFAF7; --veil:rgba(28,35,48,.42); --shadow-up:0 10px 30px rgba(28,35,48,.14);
   --f-display:"Lora B",Georgia,"Times New Roman",serif;
   --f-body:-apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,"Segoe UI",Roboto,sans-serif;
-  --tab-h:calc(58px + env(safe-area-inset-bottom));
+  --tab-h:calc(58px + env(safe-area-inset-bottom)); --page-w:760px;
   color-scheme:light;
 }
 @media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
@@ -22,9 +22,12 @@
   --line:#2A303A; --grid:#242A33; --chip:#222730;
   --ok:#6FCB9B; --ok-soft:#17302A; --bad:#F09A90; --bad-soft:#3A2220; --amber:#E3A94B; --amber-ink:#E9BC6C; --amber-soft:#352A14;
   --on-accent:#101722; --veil:rgba(0,0,0,.6); --shadow-up:0 10px 30px rgba(0,0,0,.5); color-scheme:dark}
-html.notab{--tab-h:0px}
+html.notab{--tab-h:env(safe-area-inset-bottom)}
 
 *{box-sizing:border-box}
+/* открыто окно — страница под ним стоит; --sbw — ширина пропавшей полосы прокрутки (на компьютере), чтобы ничего не сдвигалось */
+html.lock{overflow:hidden}
+html.lock body{padding-right:var(--sbw,0px)}
 html,body{margin:0;background:var(--paper);color:var(--ink)}
 body{font-family:var(--f-body);font-size:17px;line-height:1.5;-webkit-text-size-adjust:100%;text-size-adjust:100%;-webkit-tap-highlight-color:transparent;-webkit-font-smoothing:antialiased;min-height:100vh;min-height:100dvh}
 button,input,textarea{font:inherit;color:inherit}
@@ -34,14 +37,14 @@ b,strong{font-weight:600}
 .ico{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex:0 0 auto;display:block}
 
 /* ---------- каркас ---------- */
-.page{max-width:760px;margin:0 auto;padding:6px max(16px,env(safe-area-inset-right)) calc(28px + var(--tab-h)) max(16px,env(safe-area-inset-left))}
+.page{max-width:var(--page-w);margin:0 auto;padding:6px max(16px,env(safe-area-inset-right)) calc(28px + var(--tab-h)) max(16px,env(safe-area-inset-left))}
 main{display:flex;flex-direction:column;gap:14px}
-.appbar{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:6px;min-height:56px;padding:calc(6px + env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) 6px max(16px,env(safe-area-inset-left));background:var(--paper);border-bottom:1px solid transparent;transition:border-color .2s}
+.appbar{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:6px;min-height:56px;padding:calc(6px + env(safe-area-inset-top)) max(16px,env(safe-area-inset-right),(100% - var(--page-w))/2 + 16px) 6px max(16px,env(safe-area-inset-left),(100% - var(--page-w))/2 + 16px);background:var(--paper);border-bottom:1px solid transparent;transition:border-color .2s}
 .appbar.sc{border-bottom-color:var(--line)}
-.ab-back{width:44px;height:44px;border-radius:10px;border:1px solid var(--line);background:var(--card);display:grid;place-items:center;color:var(--accent-ink);margin-left:-4px;margin-right:6px;cursor:pointer;flex:0 0 auto}
+.ab-back{width:44px;height:44px;border-radius:10px;border:1px solid var(--line);background:var(--card);display:grid;place-items:center;color:var(--accent-ink);margin-right:6px;cursor:pointer;flex:0 0 auto}
 .ab-back:active{background:var(--accent-soft)}
-.ab-title{flex:1;min-width:0;font-weight:600;font-size:17px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-html.isroot .ab-title{font-family:var(--f-display);font-size:25px;letter-spacing:-.005em}
+.ab-title{flex:1;min-width:0;font-weight:600;font-size:17px;line-height:1.2;max-height:2.4em;overflow:hidden;text-wrap:balance}
+html.isroot .ab-title{white-space:nowrap;text-overflow:ellipsis;font-family:var(--f-display);font-size:25px;letter-spacing:-.005em}
 .tools{display:flex;gap:6px;align-items:center;flex:0 0 auto}
 .tgl{border:1px solid var(--line);background:var(--card);border-radius:10px;padding:6px 14px;font-size:15px;font-weight:600;cursor:pointer;min-height:44px;color:var(--accent-ink)}
 .tgl:active{background:var(--accent-soft)}
@@ -116,20 +119,34 @@ sup{font-size:.62em;line-height:0;vertical-align:.75em;margin-left:.03em}
 .trow .nm b{font-size:16.5px;line-height:1.3}
 .trow .nm span{font-size:14.5px;color:var(--muted)}
 .trow .pr{flex:0 0 auto;display:flex;flex-direction:column;align-items:flex-end;gap:4px;font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums}
+@media (max-width:559px){ /* телефон: точки — своей строкой, описание и пример во всю ширину */
+  .trow{flex-wrap:wrap;gap:8px}
+  .trow .nm{flex-basis:100%}
+  .trow .pr{flex-direction:row;align-items:center;gap:10px;min-height:24px}
+}
 .trow.off{opacity:.55;cursor:default}
 .trow.done{border-color:var(--ok-soft)}
 .dots{display:flex;gap:4px}
-.dots i{width:9px;height:9px;border-radius:50%;background:var(--grid);border:1px solid var(--line)}
+.dots i{width:10px;height:10px;border-radius:50%;border:1.5px solid var(--faint)}
 .dots i.on{background:var(--ok);border-color:var(--ok)}
 .dots.big i{width:13px;height:13px}
 
 /* ---------- задание ---------- */
-.tmeta{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;font-size:14.5px;color:var(--muted)}
+.tq,.ta{display:flex;flex-direction:column;gap:14px;min-width:0}
+/* строка над заданием всегда одной высоты: точки, «освоено» и длинное название темы не сдвигают карточку */
+.tmeta{display:flex;align-items:center;justify-content:space-between;gap:0 10px;font-size:14.5px;line-height:21px;color:var(--muted)}
+.tmeta>:last-child{min-height:24px}
+.tmeta>.dots{align-items:center}
+@media (max-width:699px),(orientation:landscape) and (max-height:520px){
+  .tmeta{flex-direction:column;align-items:flex-start}
+  .tmeta.mixm>:last-child{min-height:42px}
+}
 .qcard{display:flex;flex-direction:column;align-items:center;gap:10px;padding:20px 16px}
 .qtext{font-size:18px;font-weight:600;text-align:center;line-height:1.35}
 .qx2{font-size:21px;color:var(--ink);text-align:center}
 .mxwrap{max-width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch;padding:2px 4px}
 .mxwrap .mx{white-space:nowrap}
+.mxwrap .mx.two{white-space:normal;text-wrap:balance}
 .opts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .opts.wide{grid-template-columns:minmax(0,1fr)}
 @media (min-width:700px){.opts{grid-template-columns:repeat(3,minmax(0,1fr))}.opts.wide{grid-template-columns:repeat(2,minmax(0,1fr))}}
@@ -146,14 +163,67 @@ sup{font-size:.62em;line-height:0;vertical-align:.75em;margin-left:.03em}
 .fb.no{background:var(--bad-soft);color:var(--bad)}
 .fb.star{background:var(--amber-soft);color:var(--amber-ink)}
 .fb b{font-weight:700}
-.next{display:flex;flex-direction:column;gap:8px}
+.next{display:flex;flex-direction:column;gap:8px;scroll-margin-bottom:calc(16px + env(safe-area-inset-bottom))}
 .bar{height:8px;background:var(--grid);border-radius:99px;overflow:hidden}
-.bar>i{display:block;height:100%;background:var(--accent-ink);border-radius:99px;transition:width .2s}
+.bar>i{display:block;height:100%;background:var(--accent-ink);border-radius:99px;transform-origin:0 50%}
+
+/* планшет и компьютер: задание крупнее */
+@media (min-width:700px) and (min-height:600px){
+  .tq,.ta{gap:18px}
+  .tmeta{font-size:16px}
+  .qcard{padding:32px 24px;gap:16px}
+  .qcard .qtext{font-size:23px}
+  .qcard .mx{font-size:42px}
+  .qcard .qx2{font-size:30px}
+  .qcard .story{font-size:26px}
+  .opts{gap:14px}
+  .opt{min-height:104px;font-size:27px}
+  .opts.wide .opt{font-size:25px}
+  .opt .k{font-size:14px;left:12px;top:10px}
+  .ta .fb{font-size:19px;padding:16px 18px}
+  .ta .btn.big{min-height:62px;font-size:20px}
+}
+/* телефон боком: условие слева, ответы справа — всё на одном экране */
+@media (orientation:landscape) and (max-height:520px) and (min-width:560px){
+  html.train{--page-w:920px}
+  .appbar{min-height:48px;padding-top:calc(2px + env(safe-area-inset-top));padding-bottom:2px}
+  html.train .page{padding-top:2px;padding-bottom:calc(10px + var(--tab-h))}
+  html.train main{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:16px;align-items:start}
+  .tq,.ta{gap:8px}
+  .qcard{padding:14px 12px;gap:8px}
+  .opts,.opts.wide{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  .opts.wide .opt{font-size:19px;line-height:1.25}
+  html.train main:has(.opts.wide){grid-template-columns:minmax(0,1fr) minmax(0,2.2fr)} /* варианты — длинные выражения: им места больше */
+  .story{font-size:19px;line-height:1.35}
+  .opt{min-height:54px;padding:1px 8px 1px 24px;font-size:19px}
+  .opt .k{left:8px;top:5px}
+  .ta .fb{padding:7px 12px;font-size:15px;line-height:1.35}
+  .ta .next{flex-direction:row}
+  .ta .next .btn{min-height:46px;font-size:16px;padding:4px 12px;line-height:1.2}
+}
+/* телефон боком поуже: название уровня — в одну строку, карточка не сдвигается */
+@media (orientation:landscape) and (max-height:520px) and (min-width:560px) and (max-width:739px){
+  html.train main:has(.opts.wide){grid-template-columns:minmax(0,1fr) minmax(0,1.5fr)}
+}
+/* самый маленький телефон боком (320 px в высоту): варианты ниже, «верно / неверно» и «Дальше» рядом */
+@media (orientation:landscape) and (max-height:340px) and (min-width:560px){
+  .ta{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}
+  .ta .opts{grid-column:1/-1}
+  .opt{min-height:44px}
+  .ta .fb{font-size:14px;line-height:1.3;padding:6px 10px}
+  .ta .next{flex-direction:column}
+  .story{font-size:18px;line-height:1.3}
+  .tmeta{font-size:12.5px}
+  html.train main:has(.story){grid-template-columns:minmax(0,1.3fr) minmax(0,1fr)}
+}
 
 /* ---------- микс ---------- */
 .stepper{display:flex;align-items:center;gap:10px;margin-top:10px}
 .stepper .btn{width:54px;height:54px;padding:0;font-size:26px;font-weight:500}
 .stepper output{min-width:3ch;text-align:center;font-size:30px;font-family:var(--f-display);font-weight:600;font-variant-numeric:tabular-nums}
+.dock{position:sticky;bottom:calc(10px + var(--tab-h));z-index:5}
+.dock::before{content:"";position:absolute;inset:-14px -4px -10px;z-index:-1;background:linear-gradient(transparent,var(--paper) 14px);pointer-events:none}
+.dock .btn:disabled{opacity:1;color:var(--faint);background:var(--chip);border-color:var(--line)}
 .warn{background:var(--amber-soft);color:var(--amber-ink);border-radius:10px;padding:10px 12px;font-size:15px}
 .mixlist{display:flex;flex-direction:column;gap:6px;margin-top:8px}
 .mixlist div{display:flex;justify-content:space-between;gap:10px;font-size:15px;border-bottom:1px solid var(--grid);padding:4px 0}
@@ -180,8 +250,9 @@ input.text:focus,textarea.text:focus{border-color:var(--accent-ink)}
 textarea.text{min-height:120px;font-size:16px;resize:vertical;font-family:ui-monospace,Menlo,monospace}
 
 /* ---------- окна снизу ---------- */
-.veil{position:fixed;inset:0;background:var(--veil);z-index:40}
+.veil{position:fixed;inset:0;touch-action:none;background:var(--veil);z-index:40}
 .sheet{position:fixed;left:50%;bottom:0;transform:translateX(-50%);width:min(640px,100%);max-height:calc(100% - 40px - env(safe-area-inset-top));overflow:auto;background:var(--paper);border-radius:18px 18px 0 0;z-index:50;padding:8px max(16px,env(safe-area-inset-right)) calc(20px + env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));box-shadow:var(--shadow-up);display:flex;flex-direction:column;gap:12px;overscroll-behavior:contain}
+.sheet-out{pointer-events:none}
 .sh-head{display:flex;align-items:center;justify-content:space-between;gap:10px;position:sticky;top:-8px;background:var(--paper);padding:8px 0 4px;z-index:1}
 .sh-x{width:44px;height:44px;border-radius:50%;border:0;background:var(--chip);font-size:20px;cursor:pointer;color:var(--muted)}
 .seg{display:inline-flex;background:var(--chip);border-radius:10px;padding:3px}

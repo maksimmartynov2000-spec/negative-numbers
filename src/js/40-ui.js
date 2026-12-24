@@ -6,10 +6,16 @@ const $ = (s, r) => (r || document).querySelector(s);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const UI = { tab: 'prog', view: null, topic: null, task: null, answered: null, shownAt: 0, recent: [], sheet: null, mixRes: null, sharing: false, linking: false, sample: {} };
 
+const calm = () => !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
+// Короткая анимация уже нарисованного: ничего не ждёт и нажатиям не мешает. При «уменьшении движения» — ничего.
+function anim(el, frames, ms) { if (el && el.animate && !calm()) el.animate(frames, { duration: ms || 160, easing: 'cubic-bezier(.2,.7,.3,1)' }); }
+const RISE = [{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }];
+const enter = () => anim($('#app'), [{ opacity: 0.35 }, { opacity: 1 }]); // новый экран
 let toastTm = 0;
 function toast(text, ms) {
   const el = $('#toast');
   el.textContent = text; el.hidden = false;
+  anim(el, [{ opacity: 0 }, { opacity: 1 }]);
   clearTimeout(toastTm);
   toastTm = setTimeout(() => { el.hidden = true; }, ms || 2600);
 }
@@ -57,22 +63,43 @@ function setBar() {
   document.querySelectorAll('.tab').forEach((b) => b.classList.toggle('on', b.dataset.tab === UI.tab));
 }
 function show() {
+  UI.day = dayKey();
   setBar();
   const p = me();
   const app = $('#app');
+  document.documentElement.classList.toggle('train', !!p && (UI.view === 'topic' || UI.view === 'mixrun'));
   if (!p) app.innerHTML = viewStart();
   else if (UI.view === 'topic' || UI.view === 'mixrun') app.innerHTML = viewTrain();
   else if (UI.view === 'mixres') app.innerHTML = viewMixRes();
   else app.innerHTML = UI.tab === 'mix' ? viewMix() : viewProg();
-  fitOptions();
+  fitTask();
 }
+// Длинное условие видно целиком: шрифт меньше ровно настолько, чтобы пример вошёл в строку, но не мельче 21 px;
+// не вошёл и так (узкий телефон) — перенос на вторую строку. Раньше хвост примера уходил за край карточки.
+const MX_MIN = 21;
+function fitExpr() {
+  const box = $('.qcard .mxwrap'), m = box && box.firstElementChild;
+  if (!m) return;
+  m.style.fontSize = ''; m.classList.remove('two');
+  if (box.scrollWidth <= box.clientWidth) return;
+  const full = parseFloat(getComputedStyle(m).fontSize);
+  let px = Math.min(full - 1, Math.ceil(full * box.clientWidth / box.scrollWidth));
+  for (; px >= MX_MIN; px--) { m.style.fontSize = px + 'px'; if (box.scrollWidth <= box.clientWidth) return; }
+  m.style.fontSize = MX_MIN + 'px'; m.classList.add('two');
+}
+const fitTask = () => { fitExpr(); fitOptions(); };
 // варианты ответа в две (три) колонки, но если хоть один не помещается — в одну (две)
 function fitOptions() {
   const box = $('.opts');
   if (!box || box.classList.contains('wide')) return;
   if ([...box.querySelectorAll('.opt')].some((b) => b.scrollWidth > b.clientWidth + 1)) { box.classList.add('wide'); if (UI.task) UI.task.wide = true; }
 }
-function go(patch) { Object.assign(UI, patch); show(); window.scrollTo(0, 0); }
+// приложение не закрывали, а день сменился: «Сегодня» — уже за новый день (вызывает boot)
+function dayTurn() {
+  if (document.visibilityState !== 'visible' || UI.day === dayKey() || !me() || UI.view || UI.tab !== 'prog') return;
+  const y = window.scrollY; show(); window.scrollTo(0, y);
+}
+function go(patch) { Object.assign(UI, patch); show(); window.scrollTo(0, 0); enter(); }
 
 // ---------- первое открытие ----------
 function viewStart() {
@@ -145,19 +172,20 @@ function newTask() {
 function viewTrain() {
   const p = me(), t = UI.task, mix = UI.view === 'mixrun';
   const topic = TOPIC[t.topic];
-  let h = '';
+  // два блока: условие (.tq) и ответы (.ta) — телефон боком показывает их рядом; порядок в разметке — порядок чтения
+  let h = '<div class="tq">';
   if (mix) {
     const run = p.run;
     const i = Math.min(run.i + (UI.answered ? 0 : 1), run.n);
-    h += '<div class="tmeta"><span>Задание ' + i + ' из ' + run.n + '</span><span>' + esc(levelName(topic.lv)) + ' · ' + esc(topic.t) + '</span></div><div class="bar"><i style="width:' + pct(run.i, run.n) + '%"></i></div>';
+    h += '<div class="tmeta mixm"><span>Задание ' + i + ' из ' + run.n + '</span><span>' + esc(levelName(topic.lv)) + ' · ' + esc(topic.t) + '</span></div><div class="bar"><i style="width:' + pct(run.i, run.n) + '%"></i></div>';
   } else {
     const r = p.topics[t.topic] || { st: 0, m: 0 };
     h += '<div class="tmeta"><span>' + esc(levelName(topic.lv)) + '</span>' + (r.m ? '<span class="pill g">освоено · подряд ' + r.st + '</span>' : dots(Math.min(r.st, MASTER_N), true)) + '</div>';
   }
   h += '<section class="card qcard">' + (t.story ? '<div class="story" lang="en">' + esc(t.story) + '</div>' : '<div class="qtext" lang="en">' + esc(t.q) + '</div>')
     + (t.x ? '<div class="mxwrap"><div class="mx">' + t.x + '</div></div>' : '')
-    + (t.x2 ? '<div class="qx2">' + t.x2 + '</div>' : '') + '</section>';
-  h += '<div class="opts' + (t.wide ? ' wide' : '') + '">' + t.opts.map((x, i) => {
+    + (t.x2 ? '<div class="qx2" lang="en">' + t.x2 + '</div>' : '') + '</section></div>';
+  h += '<div class="ta"><div class="opts' + (t.wide ? ' wide' : '') + '">' + t.opts.map((x, i) => {
     let cls = 'opt';
     if (UI.answered) { if (x.ok) cls += ' right'; else if (UI.answered.i === i) cls += ' wrong'; }
     return '<button type="button" class="' + cls + '" data-opt="' + i + '"' + (UI.answered ? ' disabled' : '') + '><span class="k">' + (i + 1) + '</span><span class="ov">' + x.h + '</span></button>';
@@ -168,7 +196,7 @@ function viewTrain() {
     else if (a.ok) h += '<div class="fb ok"><b>Верно!</b>' + (!mix && !a.wasMastered ? ' Подряд: ' + Math.min(a.st, MASTER_N) + ' из ' + MASTER_N + '.' : '') + '</div>';
     else h += '<div class="fb no"><b>Неверно.</b> Правильный ответ отмечен зелёным.' + (!mix && !a.wasMastered && a.prevSt ? ' Серия начинается заново.' : '') + '</div>';
     h += '<div class="next">';
-    if (mix) h += '<button type="button" class="btn primary big wide" data-act="next" id="bNext">' + (p.run && p.run.i >= p.run.n ? 'Итог' : 'Дальше') + '</button>';
+    if (mix) h += '<button type="button" class="btn primary big wide" data-act="next" id="bNext">' + (mixDone(p.run) ? 'Итог' : 'Дальше') + '</button>';
     else if (a.mastered) {
       const nx = nextTopic(UI.topic);
       if (nx) h += '<button type="button" class="btn primary big wide" data-act="goto" data-id="' + nx.id + '" id="bNext">Следующая тема: ' + esc(nx.t) + '</button>';
@@ -177,7 +205,7 @@ function viewTrain() {
     } else h += '<button type="button" class="btn primary big wide" data-act="next" id="bNext">Дальше</button>';
     h += '</div>';
   }
-  return h;
+  return h + '</div>';
 }
 // следующая неосвоенная тема по порядку программы (сначала после текущей, потом с начала)
 function nextTopic(id) {
@@ -199,22 +227,30 @@ function answer(i) {
     else p.run.wrong.push({ q: t.story || t.q, x: t.x, x2: t.x2 || '', your: x.h, right: t.opts.find((y) => y.ok).h, topic: t.topic });
     saveDb();
   }
+  TAP.answer = performance.now();
   UI.answered = { i, ok: x.ok, mastered: res.mastered && UI.view === 'topic', st: p.topics[t.topic].st, prevSt, wasMastered };
   show();
   const nb = $('#bNext'); if (nb) nb.focus({ preventScroll: true });
-  // прокрутить к результату, чтобы кнопка «Дальше» была видна на телефоне
-  const fb = $('.fb'); if (fb && fb.getBoundingClientRect().bottom > window.innerHeight - 20) fb.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  // результат мягко появляется, новая точка серии заполняется, полоса микса доезжает
+  document.querySelectorAll('.ta .fb, .ta .next').forEach((el) => anim(el, RISE));
+  document.querySelectorAll('.opt.right, .opt.wrong').forEach((el) => anim(el, [{ opacity: 0.5 }, { opacity: 1 }]));
+  if (x.ok) anim([...document.querySelectorAll('.tmeta .dots i.on')].pop(), [{ transform: 'scale(.3)' }, { transform: 'scale(1.35)', offset: 0.6 }, { transform: 'none' }], 200);
+  const run = UI.view === 'mixrun' && p.run;
+  if (run) anim($('.bar>i'), [{ transform: 'scaleX(' + (run.i - 1) / run.i + ')' }, { transform: 'none' }], 200);
+  // «Дальше» — на экране целиком: прокрутить ровно настолько, сколько не хватает (отступ — scroll-margin у .next)
+  const nx = $('.next'); if (nx) nx.scrollIntoView({ block: 'nearest', behavior: calm() ? 'auto' : 'smooth' });
 }
 function nextStep() {
   const p = me();
   if (UI.view === 'mixrun') {
-    if (!p.run || p.run.i >= p.run.n) { finishMix(); return; }
+    if (!p.run || mixDone(p.run)) { finishMix(); return; }
   }
-  newTask();
-  show(); window.scrollTo(0, 0);
+  newTask(); go();
 }
 
 // ---------- «Микс» ----------
+// Все ответы даны, итог ещё не открыт. До версии 5 «Продолжить» здесь давало лишнее задание: решено 6 из 5 — такой микс тоже закончен.
+const mixDone = (run) => !!run && run.i >= run.n;
 function mixPool(p, cfg) {
   const o = optsFor(p, cfg.k);
   return TOPICS.filter((t) => cfg.lv.includes(t.lv) && topicOn(t, o));
@@ -223,7 +259,7 @@ function viewMix() {
   const p = me(), m = p.mix;
   let h = '';
   if (p.run) {
-    h += '<section class="card"><h2>Незаконченный микс</h2><p>Решено ' + p.run.i + ' из ' + p.run.n + ', верно ' + p.run.ok + '.</p>'
+    h += '<section class="card"><h2>Незаконченный микс</h2><p>Решено ' + p.run.i + ' из ' + Math.max(p.run.n, p.run.i) + ', верно ' + p.run.ok + '.</p>'
       + '<div class="next" style="margin-top:12px"><button type="button" class="btn primary big wide" data-act="mixgo">Продолжить</button>'
       + '<button type="button" class="btn ghost wide danger" data-act="mixdrop">Закончить и посмотреть итог</button></div></section>';
   }
@@ -236,7 +272,8 @@ function viewMix() {
   const pool = mixPool(p, m);
   if (!pool.length) h += '<div class="warn">' + (!m.k.length || !m.lv.length ? 'Выберите хотя бы один раздел и один уровень.' : 'Для такого выбора нет заданий: включите ещё раздел или уровень.') + '</div>';
   else h += '<p class="small" style="margin:0 4px">В миксе ' + pool.length + ' ' + plural(pool.length, 'тема', 'темы', 'тем') + ' — задания вперемешку.</p>';
-  h += '<button type="button" class="btn primary big wide" data-act="mixstart"' + (pool.length ? '' : ' disabled') + '>' + (p.run ? 'Начать новый микс' : 'Начать') + '</button>';
+  // «Начать» закреплена над нижней панелью; есть незаконченный микс — на виду «Продолжить», а эта — на своём месте
+  h += '<div' + (p.run ? '' : ' class="dock"') + '><button type="button" class="btn primary big wide" data-act="mixstart"' + (pool.length ? '' : ' disabled') + '>' + (p.run ? 'Начать новый микс' : 'Начать') + '</button></div>';
   if (p.mixes.length) {
     h += '<section class="card"><h3>Прошлые миксы</h3><div class="mixlist">' + p.mixes.slice().reverse().map((x) => '<div><span>' + dayText(dayFromNum(x.d)) + ' · ' + tasksWord(x.n) + '</span><b>' + x.ok + ' из ' + x.n + '</b></div>').join('') + '</div></section>';
   }
@@ -246,7 +283,7 @@ function startMix() {
   const p = me();
   p.run = { n: p.mix.n, i: 0, ok: 0, k: p.mix.k.slice(), lv: p.mix.lv.slice(), wrong: [], last: 0 };
   saveDb();
-  UI.view = 'mixrun'; newTask(); show(); window.scrollTo(0, 0);
+  UI.view = 'mixrun'; newTask(); go();
 }
 function finishMix() {
   const p = me(), run = p.run;
@@ -270,14 +307,34 @@ function viewMixRes() {
 
 // ---------- окна ----------
 function openSheet(kind, data) {
+  const opened = !UI.sheet; // окно поверх окна только меняет содержимое
   UI.sheet = { kind, data: data || {} };
   $('#veil').hidden = false;
+  const root = document.documentElement;
+  if (!root.classList.contains('lock')) root.style.setProperty('--sbw', window.innerWidth - root.clientWidth + 'px');
+  root.classList.add('lock');
   const el = $('#sheet');
   el.hidden = false;
   el.innerHTML = sheetHtml();
   el.scrollTop = 0;
+  if (!opened) return;
+  anim($('#veil'), [{ opacity: 0 }, { opacity: 1 }]);
+  if (kind !== 'paste') anim(el, [{ transform: 'translate(-50%,100%)' }, { transform: 'translate(-50%,0)' }], 200); // в «Вставить код» сразу поле ввода: под клавиатурой окно не двигаем
 }
-function closeSheet() { UI.sheet = null; $('#veil').hidden = true; $('#sheet').hidden = true; $('#sheet').innerHTML = ''; }
+// Окно закрывается сразу, а уезжает его снимок: он без номеров и кнопок для программы, нажатия проходят сквозь него
+function sheetGhost() {
+  const el = $('#sheet'), veil = $('#veil');
+  if (el.hidden || calm() || !el.animate) return;
+  for (const [src, to] of [[veil, { opacity: 0 }], [el, { transform: 'translate(-50%,100%)' }]]) {
+    const g = src.cloneNode(true), y = src.scrollTop;
+    [g, ...g.querySelectorAll('[id]')].forEach((x) => x.removeAttribute('id'));
+    g.inert = true; g.setAttribute('aria-hidden', 'true'); g.classList.add('sheet-out');
+    document.body.appendChild(g); g.scrollTop = y;
+    g.animate([{}, to], { duration: 160, easing: 'ease-in', fill: 'forwards' });
+    setTimeout(() => g.remove(), 160);
+  }
+}
+function closeSheet() { UI.sheet = null; document.documentElement.classList.remove('lock'); sheetGhost(); $('#veil').hidden = true; $('#sheet').hidden = true; $('#sheet').innerHTML = ''; }
 function refreshSheet() { if (UI.sheet) $('#sheet').innerHTML = sheetHtml(); }
 const sheetHead = (title) => '<div class="sh-head"><h2>' + title + '</h2><button type="button" class="sh-x" data-act="close" aria-label="Закрыть">✕</button></div>';
 function sheetHtml() {
@@ -292,7 +349,7 @@ function sheetHtml() {
     if (!p.cloud) h += '<div class="card"><h3>Прогресс</h3><p>Прогресс хранится только на этом устройстве. Отправляйте его репетитору — код можно вставить на другом устройстве и продолжить.</p>' + btns;
     h += cloudCard(p, s.data);
     const list = profileList();
-    h += '<div class="card"><h3>Ученики на этом устройстве</h3><div class="plist" style="margin-top:10px">' + list.map((x) => '<button type="button" class="btn wide" data-act="switch" data-id="' + x.id + '"><span>' + esc(x.name) + '</span>' + (x.id === p.id ? '<span class="pill g">сейчас</span>' : '<span class="small">' + totals(x).n + ' заданий</span>') + '</button>').join('') + '</div>'
+    h += '<div class="card"><h3>Ученики на этом устройстве</h3><div class="plist" style="margin-top:10px">' + list.map((x) => '<button type="button" class="btn wide" data-act="switch" data-id="' + x.id + '"><span>' + esc(x.name) + '</span>' + (x.id === p.id ? '<span class="pill g">сейчас</span>' : '<span class="small">' + tasksWord(totals(x).n) + '</span>') + '</button>').join('') + '</div>'
       + (s.data.add ? '<div class="row" style="margin-top:10px"><input class="text" id="inNew" type="text" maxlength="40" placeholder="Имя ученика" style="flex:1"><button type="button" class="btn primary" data-act="addok">Добавить</button></div>'
         : s.data.rename ? '<div class="row" style="margin-top:10px"><input class="text" id="inRen" type="text" maxlength="40" value="' + esc(p.name) + '" style="flex:1"><button type="button" class="btn primary" data-act="renok">Сохранить</button></div>'
           : '<div class="row" style="margin-top:8px"><button type="button" class="btn ghost" data-act="add">+ Добавить ученика</button><button type="button" class="btn ghost" data-act="rename">Изменить имя</button></div>') + '</div>';
@@ -408,9 +465,20 @@ async function copyText(text) {
 }
 
 // ---------- события ----------
+// Второе касание того же места сразу после первого: экран уже сменился, и под пальцем другая кнопка (ответ → «Дальше», «Дальше» → вариант).
+// Такое касание пропускаем. Касание в другом месте работает сразу. С клавиатуры «Дальше» ждёт столько же после ответа.
+const ECHO_MS = 350, ECHO_PX = 48;
+const TAP = { t: -1e9, x: 0, y: 0, answer: -1e9 };
+function tapEcho(e, b) {
+  const next = UI.answered && !UI.sheet && !!b.closest('.next');
+  if (e.detail === 0) return next && e.timeStamp - TAP.answer < ECHO_MS;
+  if ((next || b.dataset.opt !== undefined) && e.timeStamp - TAP.t < ECHO_MS && Math.hypot(e.clientX - TAP.x, e.clientY - TAP.y) < ECHO_PX) return true;
+  TAP.t = e.timeStamp; TAP.x = e.clientX; TAP.y = e.clientY;
+  return false;
+}
 function onClick(e) {
   const b = e.target.closest('button, [data-act]');
-  if (!b || b.disabled) return;
+  if (!b || b.disabled || tapEcho(e, b)) return;
   const act = b.dataset.act;
   const p = me();
   if (b.id === 'abBack') {
@@ -422,7 +490,7 @@ function onClick(e) {
   if (b.dataset.tab) { if (UI.tab !== b.dataset.tab) go({ tab: b.dataset.tab, view: null }); return; }
   if (b.dataset.opt !== undefined) { answer(+b.dataset.opt); return; }
   if (b.dataset.topic) {
-    UI.topic = +b.dataset.topic; UI.view = 'topic'; UI.recent = []; newTask(); show(); window.scrollTo(0, 0); return;
+    UI.topic = +b.dataset.topic; UI.view = 'topic'; UI.recent = []; newTask(); go(); return;
   }
   if (b.dataset.mk) { const k = b.dataset.mk; p.mix.k = p.mix.k.includes(k) ? p.mix.k.filter((x) => x !== k) : p.mix.k.concat(k); saveDb(); const y = window.scrollY; show(); window.scrollTo(0, y); return; }
   if (b.dataset.ml) { const l = +b.dataset.ml; p.mix.lv = p.mix.lv.includes(l) ? p.mix.lv.filter((x) => x !== l) : p.mix.lv.concat(l).sort(); saveDb(); const y = window.scrollY; show(); window.scrollTo(0, y); return; }
@@ -434,11 +502,11 @@ function onClick(e) {
       addProfile(name); go({ tab: 'prog', view: null }); return;
     }
     case 'next': nextStep(); return;
-    case 'goto': UI.topic = +b.dataset.id; UI.recent = []; newTask(); show(); window.scrollTo(0, 0); return;
+    case 'goto': UI.topic = +b.dataset.id; UI.recent = []; newTask(); go(); return;
     case 'back': go({ view: null, task: null, answered: null, mixRes: null }); return;
     case 'mixn': p.mix.n = Math.min(100, Math.max(5, p.mix.n + +b.dataset.d)); saveDb(); { const y = window.scrollY; show(); window.scrollTo(0, y); } return;
     case 'mixstart': startMix(); return;
-    case 'mixgo': UI.view = 'mixrun'; newTask(); show(); window.scrollTo(0, 0); return;
+    case 'mixgo': if (mixDone(p.run)) { finishMix(); return; } UI.view = 'mixrun'; newTask(); go(); return;
     case 'mixdrop': finishMix(); return;
     case 'share': shareProgress(); return;
     case 'paste': openSheet('paste'); setTimeout(() => { const t = $('#inCode'); if (t) t.focus(); }, 50); return;
@@ -494,6 +562,7 @@ function onKey(e) {
   const a = document.activeElement;
   if (a && a.matches('input, textarea')) { if (e.key === 'Enter' && a.id === 'inName') { e.preventDefault(); $('[data-act="start"]').click(); } return; }
   if (UI.view === 'topic' || UI.view === 'mixrun') {
+    if (e.repeat && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); return; } // клавишу держат: ответ и «Дальше» — разные нажатия
     if (!UI.answered && /^[1-6]$/.test(e.key)) { answer(+e.key - 1); e.preventDefault(); }
     else if (UI.answered && e.key === 'Enter' && a === document.body) { const nb = $('#bNext'); if (nb) { nb.click(); e.preventDefault(); } }
   }
