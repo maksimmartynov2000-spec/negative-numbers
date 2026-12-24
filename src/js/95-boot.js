@@ -10,7 +10,7 @@ function applyTheme(t) {
 const SPLASH_MS = 10000;
 // Сцены расписаны в секундах для 6-секундной заставки; при 10 секундах всё идёт медленнее в том же порядке (TS = 10/6).
 const SPLASH_TS = SPLASH_MS / 6000;
-const SPLASH_TAP_MS = 5000; // с какого момента заставку можно пропустить касанием
+const SPLASH_TAP_MS = 5000; // с какого момента заставку можно пропустить касанием — при первом запуске за день; потом — сразу
 
 // Сцены заставки: при каждом запуске — одна из шести, случайная, но не та же, что в прошлый раз (номер — в neg:splash).
 // Сцена — короткое решение, как в тетради (три-четыре строки, «=» в одну колонку), и стрелки, которые «рисует рука».
@@ -149,6 +149,12 @@ function splashStart() {
 let splashGone = false;
 const splashWaiters = [];
 const afterSplash = (fn) => { if (splashGone) fn(); else splashWaiters.push(fn); };
+// первый ли это запуск за день (день — в neg:splashDay)
+function splashFirst() {
+  const day = dayKey(), first = store.get('splashDay', null) !== day;
+  if (first) store.set('splashDay', day);
+  return first;
+}
 function splashHide() {
   const el = document.getElementById('splash');
   const loaded = new Promise((r) => (document.readyState === 'complete' ? r() : window.addEventListener('load', r, { once: true })));
@@ -167,8 +173,9 @@ function splashHide() {
   };
   Promise.all([loaded, fonts, icon, minTime]).then(finish, finish);
   // пропуск: после загрузки и не раньше 5-й секунды внизу появляется «Коснитесь, чтобы начать», касание сразу открывает приложение
-  const tapTime = new Promise((r) => setTimeout(r, Math.max(0, SPLASH_TAP_MS - performance.now())));
-  Promise.all([loaded, fonts, icon, tapTime]).then(() => {
+  // при следующих запусках в тот же день — сразу, как только приложение под заставкой готово
+  const tapTime = splashFirst() ? Promise.all([icon, new Promise((r) => setTimeout(r, Math.max(0, SPLASH_TAP_MS - performance.now())))]) : null;
+  Promise.all([loaded, fonts, tapTime]).then(() => {
     if (splashGone || !el) return;
     el.classList.add('tap');
     el.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); finish(); });
