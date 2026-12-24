@@ -119,6 +119,11 @@ sup{font-size:.62em;line-height:0;vertical-align:.75em;margin-left:.03em}
 .trow .nm b{font-size:16.5px;line-height:1.3}
 .trow .nm span{font-size:14.5px;color:var(--muted)}
 .trow .pr{flex:0 0 auto;display:flex;flex-direction:column;align-items:flex-end;gap:4px;font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums}
+@media (max-width:559px){ /* телефон: точки — своей строкой, описание и пример во всю ширину */
+  .trow{flex-wrap:wrap;gap:8px}
+  .trow .nm{flex-basis:100%}
+  .trow .pr{flex-direction:row;align-items:center;gap:10px;min-height:24px}
+}
 .trow.off{opacity:.55;cursor:default}
 .trow.done{border-color:var(--ok-soft)}
 .dots{display:flex;gap:4px}
