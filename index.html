@@ -2,8 +2,8 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8">
-<meta name="app-build" content="2026-12-24·fcfca6aa">
-<meta name="app-version" content="6">
+<meta name="app-build" content="2026-12-24·1a9f9955">
+<meta name="app-version" content="7">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#F5F3EE" media="(prefers-color-scheme: light)">
@@ -110,7 +110,17 @@ h3{font-family:var(--f-display);font-weight:600;font-size:19px;line-height:1.25;
 .btn:active:not(:disabled){filter:brightness(.95)}
 .btn:focus-visible,.tgl:focus-visible,.opt:focus-visible,.tab:focus-visible,.trow:focus-visible,.chk:focus-visible{outline:2px solid var(--accent-ink);outline-offset:2px}
 .pill{display:inline-block;padding:2px 9px;border-radius:6px;font-size:13px;font-weight:600;white-space:nowrap}
-.pill.g{background:var(--ok-soft);color:var(--ok)} .pill.b{background:var(--accent-soft);color:var(--accent-ink)} .pill.y{background:var(--amber-soft);color:var(--amber-ink)}
+.pill.g{background:var(--ok-soft);color:var(--ok)} .pill.b{background:var(--accent-soft);color:var(--accent-ink)} .pill.a1{background:var(--accent-soft);color:var(--accent-ink)} .pill.a2{background:var(--amber-soft);color:var(--amber-ink)} .pill.a3{background:var(--chip);color:var(--ink)}
+/* имя и аккаунт */
+.who{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;min-width:0;overflow-wrap:anywhere;text-align:left}
+.sh-x{flex:0 0 auto}
+.sh-head h2{min-width:0;overflow-wrap:anywhere}
+.sh-head .pill{font-family:var(--f-body);vertical-align:middle}
+.plist [data-act="switch"]>.small,.plist [data-act="switch"]>.pill{flex:0 0 auto;white-space:nowrap}
+.accs{display:flex;flex-direction:column;gap:8px}
+.btn.acc{flex-direction:column;align-items:flex-start;gap:2px;padding:12px 16px;text-align:left}
+.btn.acc b{font-size:18px}
+.pill.y{background:var(--amber-soft);color:var(--amber-ink)}
 .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(16px + var(--tab-h));background:var(--ink);color:var(--paper);padding:10px 16px;border-radius:10px;font-size:15.5px;font-weight:500;max-width:calc(100% - 32px);z-index:60;box-shadow:var(--shadow-up)}
 .label{font-size:12.5px;color:var(--accent-ink);font-weight:600;letter-spacing:.08em;text-transform:uppercase}
 
@@ -278,6 +288,11 @@ sup{font-size:.62em;line-height:0;vertical-align:.75em;margin-left:.03em}
 .start{display:flex;flex-direction:column;gap:14px;padding-top:4vh}
 .start .logo{font-family:var(--f-display);font-size:34px;line-height:1.15;text-align:center}
 .start .lead{margin:-6px 0 0;text-align:center;color:var(--muted);font-size:16px}
+.entry{display:flex;flex-direction:column;gap:12px}
+.card.entry>p{margin:-6px 0 0}
+.entry .btn.ghost{align-self:center}
+.start:not([data-step=code]){padding-top:0}
+.hint{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:10px}
 .exs{display:flex;flex-direction:column;gap:10px}
 .exs>div{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap}
 .exs .mx{font-size:23px;white-space:nowrap}
@@ -931,7 +946,8 @@ function genTask(topicId, o, recent) {
 // профиль = { id, name, created (день), mix: {k: разделы, lv: уровни, n},
 //             topics: { id темы: {n, ok, st, m, t} }, days: { 'ГГГГ-ММ-ДД': {n, ok, s, m: [темы], tp: [темы]} },
 //             mixes: [{d, n, ok, k, lv}], run: незаконченный микс или null,
-//             cloud: подключение к облаку (36-cloud.js; нет — не подключён), imp: правда, если вставляли код NEG1 или подключались раньше }
+//             cloud: подключение к облаку (36-cloud.js; нет — не подключён), left: номер аккаунта, из которого прогресс (34-accounts.js;
+//             есть, только если сейчас не подключён), off: отключённое подключение (счёт устройства продолжается), imp: правда, если вставляли код NEG1 или подключались раньше }
 //   n — ответов, ok — верных, st — верных подряд, m — день освоения (номер дня, 0 — не освоена), t — время последнего ответа (минуты)
 const APP = { key: 'neg:', master: 7, dbv: 1 };
 const MASTER_N = APP.master;
@@ -984,6 +1000,9 @@ function sanitizeProfile(p) {
   if (out.run) { if (!Array.isArray(out.run.k)) out.run.k = KIND_IDS.slice(); if (!Array.isArray(out.run.lv)) out.run.lv = [1, 2, 3, 4]; if (!Array.isArray(out.run.wrong)) out.run.wrong = []; }
   const cloud = sanitizeCloud(p.cloud);
   if (cloud) out.cloud = cloud;
+  else if (ACCS.includes(p.left)) out.left = p.left;
+  const off = cloud ? null : sanitizeOff(p.off);
+  if (off) out.off = off;
   if (p.imp) out.imp = true;
   return out;
 }
@@ -1051,7 +1070,7 @@ function totals(p) {
 // репетитор вставляет у себя — появляется профиль ученика (или объединяется с уже имеющимся), и наоборот.
 // Двоичная запись (числа переменной длины) → base64url. Порядок полей не менять; новое — только в конец,
 // и читать его, только если байты остались (r.left() > 0): так старые коды читаются новой версией.
-// Поля: версия, имя, день создания, темы, последние 35 дней, последние 12 миксов, контрольная сумма.
+// Поля: версия, имя, день создания, темы, последние 35 дней, последние 12 миксов, номер аккаунта (с версии 7; нет — неизвестен), контрольная сумма.
 const CODE_PREFIX = 'NEG1.';
 const CODE_DAYS = 35;
 
@@ -1115,6 +1134,7 @@ function packProfile(p) {
   const mixes = p.mixes.slice(-12);
   w.u(mixes.length);
   for (const x of mixes) w.u(x.d).u(x.n).u(x.ok).u(kBits(x.k)).u(lvBits(x.lv));
+  if (accOf(p)) w.u(accOf(p));
   const b = w.bytes();
   const c = sum16(b);
   return CODE_PREFIX + toB64(b.concat([c >> 8, c & 255]));
@@ -1138,6 +1158,7 @@ function unpackCode(text) {
   for (let i = 0; i < nd; i++) { const k = dayFromNum(r.u()); p.days[k] = { n: r.u(), ok: r.u(), s: r.u(), m: r.list(), tp: r.list() }; }
   const nm = r.u();
   for (let i = 0; i < nm; i++) p.mixes.push({ d: r.u(), n: r.u(), ok: r.u(), k: bitsK(r.u()), lv: bitsLv(r.u()) });
+  if (r.left() > 0) p.left = r.u();
   return sanitizeProfile(p);
 }
 
@@ -1167,6 +1188,89 @@ function mergeProfile(dst, src) {
   return dst;
 }
 
+/* ===== js/34-accounts.js ===== */
+// ===================== Аккаунты: до трёх на один личный код =====================
+// У каждого аккаунта свой прогресс, между собой они не складываются. На сервер уходит только номер, имя остаётся на устройстве.
+// 3 — «Самостоятельно»: там всё, что сохранили версии без аккаунтов (до 7-й).
+const ACCS = [1, 2, 3];
+const ACC_OLD = 3;
+const ACC_NAMES = { 1: 'На уроке', 2: 'Домашка', 3: 'Самостоятельно' };
+// Аккаунт, которому принадлежит прогресс профиля: подключён к нему сейчас или был подключён (p.left); 0 — ни к какому
+const accOf = (p) => (p.cloud ? p.cloud.acc : p.left || 0);
+const accName = (p) => ACC_NAMES[accOf(p)] || '';
+const accQ = (a) => '«' + ACC_NAMES[a] + '»';
+
+// Все фразы про аккаунты — здесь (потом войдут в общий словарь). a, b — номера аккаунтов, name — имя профиля, n — «12 заданий»
+const ACC_T = {
+  title: 'Аккаунт',
+  line: 'Аккаунт:',
+  change: 'Сменить аккаунт',
+  pick: (name) => 'Код принят. Какой аккаунт подключить к профилю «' + name + '»? У каждого аккаунта свой прогресс.',
+  pickOther: (name, a) => 'Профиль «' + name + '» сейчас в аккаунте ' + accQ(a) + '. У каждого аккаунта свой прогресс.',
+  empty: 'Пока пусто',
+  right: (p) => 'верно ' + p + '%',
+  today: 'сегодня',
+  here: 'Открыт в этом профиле',
+  taken: (name) => 'Уже на этом устройстве: профиль «' + name + '»',
+  all: (k) => 'Получить все сразу (' + k + ')',
+  allHint: 'Каждый аккаунт с прогрессом откроется отдельным профилем.',
+  sure: (a) => 'Аккаунт ' + accQ(a),
+  join: (name, n, a) => 'В профиле «' + name + '» уже есть прогресс: ' + n + '. Он добавится в аккаунт ' + accQ(a) + '.',
+  joinThere: (n) => 'Там сейчас ' + n + '. Дважды ничего не засчитается.',
+  move: (name, a, b) => 'Профиль «' + name + '» перейдёт из аккаунта ' + accQ(a) + ' в аккаунт ' + accQ(b) + '.',
+  moveOld: (n, a) => 'Прогресс ' + accQ(a) + ' (' + n + ') останется в облаке, к нему можно вернуться.',
+  moveOldCode: (n, a) => 'Прогресс ' + accQ(a) + ' (' + n + ') останется в облаке под прежним личным кодом.',
+  moveNew: (n) => 'Здесь появится прогресс нового аккаунта: ' + n + '.',
+  moveNewEmpty: 'В новом аккаунте пока пусто: счёт начнётся с нуля.',
+  moveRun: 'Незаконченный микс закончится.',
+  apart: (name, a, b) => 'Прогресс профиля «' + name + '» — из аккаунта ' + accQ(a) + ', поэтому в ' + accQ(b) + ' он не попадёт. Аккаунт ' + accQ(b) + ' можно открыть отдельным профилем.',
+  goJoin: 'Подключить',
+  goMove: 'Перейти',
+  goApart: 'Открыть отдельным профилем',
+  back: 'Выбрать другой',
+  wait: 'Подождите…',
+  more: (a) => 'Подключён аккаунт ' + accQ(a) + '. На этом коде есть ещё прогресс. Его можно открыть здесь же, отдельными профилями.',
+  goMore: 'Добавить',
+  noMore: 'Не сейчас',
+  doneMove: (name, a) => 'Сейчас: ' + name + ', ' + accQ(a),
+  doneMany: (k) => 'Открыто аккаунтов: ' + k,
+  errTaken: (name, a) => 'Аккаунт ' + accQ(a) + ' этого кода уже открыт на этом устройстве: профиль «' + name + '». Выберите другой аккаунт.',
+  errOld: 'Выбор аккаунта пока недоступен. Попробуйте позже.',
+  errNet: 'Нет связи с облаком. Ничего не изменилось — попробуйте, когда будет интернет.',
+  errUnsaved: (a) => 'Прогресс ' + accQ(a) + ' ещё не сохранён в облаке, поэтому аккаунт не сменился. Попробуйте ещё раз, когда будет интернет.',
+  errBusy: 'Облако сейчас не отвечает. Ничего не изменилось — попробуйте позже.',
+  report: (a) => 'Аккаунт: ' + ACC_NAMES[a] + '.',
+};
+
+// Фразы входа (42-entry.js) и подсказки на главном экране — тоже для общего словаря
+const ENTRY_T = {
+  codeTitle: 'Введите личный код',
+  codeHint: 'Его даёт репетитор: 8 букв и цифр.',
+  login: 'Войти',
+  wait: 'Проверяю…',
+  noCode: 'У меня нет кода',
+  empty: 'Введите код или нажмите «У меня нет кода».',
+  errNet: 'Нет связи с сервером. Попробуйте ещё раз или начните без кода: его можно ввести позже.',
+  errBusy: 'Сервер сейчас не отвечает. Попробуйте ещё раз или начните без кода: его можно ввести позже.',
+  accTitle: 'Выберите аккаунт',
+  accHint: 'Код принят. У каждого аккаунта свой прогресс.',
+  otherCode: 'Другой код',
+  nameTitle: 'Как вас зовут?',
+  nameCloud: 'Имя останется на этом устройстве.',
+  nameLocal: 'Имя увидит репетитор, когда вы отправите ему прогресс.',
+  local: 'Прогресс — только на этом устройстве. Личный код можно ввести позже в окне «Ученик».',
+  accMany: 'Аккаунты:',
+  back: 'Назад',
+  progHint: 'Занимались на другом устройстве без личного кода? Вставьте сообщение с кодом прогресса — длинным, он начинается с NEG1.',
+  prog: 'У меня есть код прогресса',
+  loading: 'Загружаю прогресс…',
+  later: 'Прогресс из облака пока не загрузился. Он появится сам, когда будет связь.',
+  hint: 'Есть личный код?',
+  hintOff: 'Больше не показывать',
+  isProgress: 'Это код прогресса, а не личный код. Его вставляют кнопкой «Вставить код».',
+  isPersonal: 'Это личный код, а не код прогресса. Закройте это окно и введите его там, где просят личный код.',
+};
+
 /* ===== js/36-cloud.js ===== */
 // ===================== Прогресс в облаке =====================
 // По желанию: ученик вводит личный код в окне «Ученик» — прогресс этого профиля сохраняется на сервере и складывается
@@ -1174,13 +1278,15 @@ function mergeProfile(dst, src) {
 // На сервер уходят только личный код, случайный номер устройства и счётчики: ни имени, ни заданий.
 //
 // p.topics, p.days, p.mixes — всегда общий итог, который видит ученик. Рядом — p.cloud:
-//   { code, dev, own, base, paste, at, err, dirty }
+//   { code, acc, dev, own, base, paste, at, err, dirty, home }
+//   acc   — аккаунт (34-accounts.js); home — аккаунт, куда ушёл прогресс, сделанный до подключения (для возврата копий), 0 — неизвестно
 //   own   — всё, что сделано на этом устройстве после подключения (весь счёт, а не прибавка: повторять запрос безопасно)
 //   base  — прогресс до подключения, paste — прогресс из вставленного кода NEG1; уходят, пока сервер не ответит «ok»
 //   at — когда сохранено (мс), err — последняя ошибка, dirty — есть неотправленное
 // Ответ сервера { own, rest } только поднимает итог (mergeProfile — по максимуму), уменьшить его он не может.
 // Срез: { t: {тема: [n, ok, st, m, t]}, d: {номер дня: [n, ok, s, [освоены], [темы]]}, x: [[d, n, ok, уровни + 16 × разделы]], c }
 const CLOUD_URL = 'https://trainer-sync.math-trainers.workers.dev/v1/sync';
+const CLOUD_ACC_URL = CLOUD_URL.replace(/sync$/, 'accounts');
 const CLOUD_APP = 'neg';
 const CLOUD_MAX = 30000; // знаков в запросе (сервер принимает до 32 КБ)
 
@@ -1250,34 +1356,63 @@ function newDevice() {
 // ---------- подключение ----------
 // Если в профиле уже есть прогресс из чужого кода NEG1 или из прежнего подключения (p.imp), часть его могла уже попасть
 // на сервер. Тогда он уходит как paste: сервер поднимет итог до него, но не удвоит.
-function newCloud(p, code) {
-  const all = sliceOf(p), c = { code, dev: newDevice(), own: emptySlice(), base: null, paste: null, at: 0, err: '', dirty: true };
+function newCloud(p, code, acc) {
+  acc = acc || ACC_OLD;
+  // прежние копии профиля без подключения — из этого же аккаунта, если до сих пор прогресс уходил только в него
+  const home = p.cloud ? (p.cloud.home === acc ? acc : 0) : p.left ? 0 : acc;
+  const all = sliceOf(p), c = { code, acc, home, dev: newDevice(), own: emptySlice(), base: null, paste: null, at: 0, err: '', dirty: true };
   c[p.imp || p.cloud ? 'paste' : 'base'] = all;
   return c;
 }
 function sanitizeCloud(c) {
   if (!c || typeof c !== 'object' || !normCloudCode(c.code) || !/^[a-z0-9]{8,32}$/.test(c.dev)) return null;
+  const acc = c.acc === undefined ? ACC_OLD : c.acc; // до версии 7 аккаунтов не было
+  if (!ACCS.includes(acc)) return null;
   return {
-    code: normCloudCode(c.code), dev: c.dev, own: cleanSlice(c.own), base: c.base ? cleanSlice(c.base) : null, paste: c.paste ? cleanSlice(c.paste) : null,
+    code: normCloudCode(c.code), acc, home: c.home === undefined ? acc : ACCS.includes(c.home) ? c.home : 0, dev: c.dev, own: cleanSlice(c.own), base: c.base ? cleanSlice(c.base) : null, paste: c.paste ? cleanSlice(c.paste) : null,
     at: Number.isFinite(c.at) ? c.at : 0, err: typeof c.err === 'string' ? c.err : '', dirty: !!c.dirty,
   };
 }
-function cloudDrop(p) { delete p.cloud; p.imp = true; }
+// Отключили. Счёт устройства продолжается в p.off: подключат тем же кодом к тому же аккаунту — отправится ровно то, чего на сервере нет.
+// Самого кода в p.off нет, только метка, чтобы узнать его.
+const codeTag = (code) => { let h = 2166136261; for (const x of 'neg' + code) h = Math.imul(h ^ x.charCodeAt(0), 16777619) >>> 0; return h % 65536; };
+function cloudDrop(p) {
+  const c = Object.assign({}, p.cloud, { tag: codeTag(p.cloud.code), err: '', dirty: true });
+  delete c.code; delete p.cloud;
+  p.off = c; p.left = c.acc; p.imp = true;
+}
+function sanitizeOff(o) {
+  const c = o && Number.isInteger(o.tag) ? sanitizeCloud(Object.assign({}, o, { code: 'ABCD2345' })) : null; // код здесь — заглушка для проверки вида
+  if (c) { delete c.code; c.tag = o.tag; }
+  return c;
+}
+// подключение для профиля: прежнее, если вернулись к тому же коду и аккаунту, иначе новое
+const linkTo = (p, code, acc) => (!p.cloud && p.off && p.off.tag === codeTag(code) && p.off.acc === acc
+  ? sanitizeCloud(Object.assign({}, p.off, { code })) : newCloud(p, code, acc));
 // Копию вернули: счёт устройства в ней старее, чем на сервере, и новые ответы потерялись бы. Поэтому — как новое устройство.
-// was — профили до возврата: подключение берём оттуда (копия могла быть сделана раньше него).
+// was — профили до возврата: подключение берём оттуда (копия могла быть сделана раньше него). Но прогресс из копии возвращается
+// только в свой аккаунт: если с тех пор аккаунт сменили, профиль снова подключается к тому, из которого копия.
 function cloudAfterRestore(was) {
+  const used = new Set();
   for (const id of Object.keys(DB.profiles)) {
-    const p = DB.profiles[id], cloud = was[id] ? was[id].cloud : p.cloud;
-    if (p.cloud || (was[id] && was[id].imp)) p.imp = true;
-    if (!cloud) { delete p.cloud; continue; }
+    const p = DB.profiles[id], mine = p.cloud, now = was[id] ? was[id].cloud : mine;
+    if (mine || (was[id] && was[id].imp)) p.imp = true;
+    const acc = mine ? mine.acc : p.left || (now ? now.home : 0); // чей прогресс в копии
+    const code = now && (mine && mine.acc !== now.acc ? mine.code : now.code);
+    delete p.cloud; delete p.off; // счёт устройства в копии старый
+    if (acc) p.left = acc;
+    if (!now) continue;
     p.imp = true;
-    p.cloud = newCloud(p, cloud.code);
+    if (!acc || used.has(code + acc)) continue; // чей — неизвестно или аккаунт уже занят: остаётся на устройстве, подключить можно вручную
+    used.add(code + acc);
+    p.cloud = Object.assign(newCloud(p, code, acc), { home: now.code === code ? now.home : 0 });
+    delete p.left;
   }
 }
 
 // ---------- счёт этого устройства (вызывают recordAnswer и finishMix, когда общий итог уже обновлён) ----------
 function cloudAnswer(p, id, correct, secs, mastered) {
-  const c = p.cloud;
+  const c = p.cloud || p.off;
   if (!c) return;
   const r = p.topics[id], k = dayNum(dayKey());
   const t = c.own.t[id] || (c.own.t[id] = [0, 0, 0, 0, 0]);
@@ -1290,10 +1425,18 @@ function cloudAnswer(p, id, correct, secs, mastered) {
   if (!d[4].includes(id)) d[4].push(id);
   c.dirty = true;
 }
-function cloudMix(p, mix) { if (p.cloud) { p.cloud.own.x.push(mixRow(mix)); p.cloud.own.x = p.cloud.own.x.slice(-12); p.cloud.dirty = true; } }
+function cloudMix(p, mix) { const c = p.cloud || p.off; if (c) { c.own.x.push(mixRow(mix)); c.own.x = c.own.x.slice(-12); c.dirty = true; } }
+// незаконченный микс — в итог, как по кнопке «Закончить»
+function closeRun(p) {
+  const run = p.run;
+  if (run && run.i > 0) { const x = { d: dayNum(dayKey()), n: run.i, ok: run.ok, k: run.k || [], lv: run.lv }; p.mixes.push(x); p.mixes = p.mixes.slice(-12); cloudMix(p, x); }
+  p.run = null;
+}
 function cloudPaste(p, src) { // в профиль вставили код NEG1
   p.imp = true;
-  if (p.cloud) { p.cloud.paste = maxSlices(p.cloud.paste, sliceOf(src)); p.cloud.dirty = true; }
+  if (!p.cloud && !p.left && src.left) p.left = src.left;
+  const c = p.cloud || p.off;
+  if (c) { c.paste = maxSlices(c.paste, sliceOf(src)); c.dirty = true; }
 }
 
 // ---------- запрос и ответ ----------
@@ -1302,6 +1445,7 @@ function cloudBody(c) {
   for (let days = 400; ; days -= 20) { // не помещается — без самых старых дней (итоги по темам уходят всегда)
     const cut = (s) => Object.assign({}, s, { d: Object.fromEntries(Object.entries(s.d).filter(([k]) => today - k < days)) });
     const b = { code: c.code, app: CLOUD_APP, device: c.dev, own: cut(c.own) };
+    if (c.acc !== ACC_OLD) b.acc = c.acc; // без поля — «Самостоятельно»: так запрос понимает и прежний сервер
     if (c.base) b.base = cut(c.base);
     if (c.paste) b.paste = cut(c.paste);
     const text = JSON.stringify(b);
@@ -1319,18 +1463,18 @@ function cloudApply(p, c, sent, res) {
   c.at = Date.now(); c.err = ''; c.dirty = !same || !!c.base || !!c.paste;
 }
 // → { ok, own, rest } или { ok: 0, error }: ошибка сервера или 'net' — нет связи
-async function cloudPost(text, leaving) {
-  const res = await cloudOnce(text, leaving, 10000);
+async function cloudPost(text, leaving, list) {
+  const res = await cloudOnce(text, leaving, 10000, list);
   // запрос иногда зависает в пути — пробуем ещё раз, дольше; повтор безопасен: сервер ничего не удваивает
-  return res.error === 'net' && !leaving && navigator.onLine !== false ? cloudOnce(text, false, 20000) : res;
+  return res.error === 'net' && !leaving && navigator.onLine !== false ? cloudOnce(text, false, 20000, list) : res;
 }
-async function cloudOnce(text, leaving, ms) {
+async function cloudOnce(text, leaving, ms, list) { // list — спросить, какие есть аккаунты
   const ctl = typeof AbortController === 'function' ? new AbortController() : null;
   const tm = setTimeout(() => ctl && ctl.abort(), ms);
   try {
-    const r = await fetch(CLOUD_URL, { method: 'POST', body: text, headers: { 'Content-Type': 'text/plain' }, credentials: 'omit', referrerPolicy: 'origin', cache: 'no-store', keepalive: !!leaving, signal: ctl ? ctl.signal : undefined });
+    const r = await fetch(list ? CLOUD_ACC_URL : CLOUD_URL, { method: 'POST', body: text, headers: { 'Content-Type': 'text/plain' }, credentials: 'omit', referrerPolicy: 'origin', cache: 'no-store', keepalive: !!leaving, signal: ctl ? ctl.signal : undefined });
     const j = await r.json();
-    if (j && j.ok && j.own && j.rest) return j;
+    if (j && j.ok && (list ? j.acc : j.own && j.rest)) return j;
     return { ok: 0, error: j && typeof j.error === 'string' ? j.error : 'busy' };
   } catch (e) { return { ok: 0, error: 'net' }; } finally { clearTimeout(tm); }
 }
@@ -1346,16 +1490,16 @@ const cloudErr = (e) => CLOUD_ERR[e] || 'Облако сейчас не отве
 const CLOUD_STOP = ['code', 'off', 'devices']; // само не пройдёт: пробуем только при запуске и по кнопке
 
 // ---------- когда отправлять ----------
-const cloudGoing = new Set();  // номера устройств, чьи запросы сейчас идут
+const cloudGoing = new Set();  // подключения (p.cloud), чьи запросы сейчас идут
 let cloudTm = 0, cloudFails = 0;
 let cloudShown = () => {};     // экран обновит 40-ui.js
 async function cloudSync(p, how) { // how: 'force' — по кнопке и при запуске; 'leave' — приложение сворачивают
   const c = p && p.cloud;
-  if (!c || (how !== 'force' && CLOUD_STOP.includes(c.err)) || (cloudGoing.has(c.dev) && how !== 'leave')) return;
-  cloudGoing.add(c.dev);
+  if (!c || (how !== 'force' && CLOUD_STOP.includes(c.err)) || (cloudGoing.has(c) && how !== 'leave')) return;
+  cloudGoing.add(c);
   const sent = cloudMark(c), before = JSON.stringify([p.topics, p.days, p.mixes]);
   const res = await cloudPost(cloudBody(c), how === 'leave');
-  cloudGoing.delete(c.dev);
+  cloudGoing.delete(c);
   if (DB.profiles[p.id] !== p || p.cloud !== c) return; // пока ждали, код сменили или вернули копию
   if (res.ok) { cloudFails = 0; cloudApply(p, c, sent, res); } else { cloudFails++; c.err = res.error; }
   saveDb();
@@ -1374,24 +1518,88 @@ function cloudStart() {
   window.addEventListener('pagehide', () => cloudAll('leave'));
   window.addEventListener('online', () => { cloudFails = 0; cloudAll('open'); });
 }
-// Подключить профиль к коду. Код сохраняется, только когда сервер его принял. → '' или текст ошибки
-async function cloudLink(p, text) {
+// ---------- аккаунты ----------
+// Какие аккаунты есть на коде → { ok: 1, list: { 1: null | {n, ok, day}, 2, 3 } }; list: null — сервер ещё без аккаунтов
+// (всё, что ему пришлют, он молча запишет в 3, поэтому 1 и 2 тогда не предлагаем); { ok: 0, error }
+async function cloudAccounts(code) {
+  const j = await cloudPost(JSON.stringify({ code, app: CLOUD_APP }), false, true);
+  if (!j.ok) return j.error === 'path' ? { ok: 1, list: null } : j;
+  const list = {}, int = (v) => (Number.isFinite(v) && v > 0 ? Math.floor(v) : 0);
+  for (const a of ACCS) { const r = j.acc[a]; list[a] = r && int(r.n) ? { n: int(r.n), ok: Math.min(int(r.ok), int(r.n)), day: Number.isInteger(r.day) && r.day >= 0 ? r.day : null } : null; }
+  return { ok: 1, list };
+}
+const hasWork = (p) => Object.values(p.topics).some((r) => r.n > 0) || p.mixes.length > 0;
+const cloudTwin = (code, acc, but) => Object.values(DB.profiles).find((x) => x !== but && x.cloud && x.cloud.code === code && x.cloud.acc === acc);
+// Что будет, если подключить профиль к аккаунту acc кода code:
+//   taken — он уже открыт в другом профиле; same — и так подключён; join — прогресс профиля добавится в аккаунт;
+//   move — смена аккаунта: прежний прогресс остаётся в облаке, на устройстве появляется прогресс нового, ничего не складывается;
+//   apart — отключённый профиль с прогрессом другого аккаунта: не смешиваем, acc можно открыть только отдельным профилем
+function cloudPlan(p, code, acc) {
+  if (cloudTwin(code, acc, p)) return 'taken';
+  if (p.cloud) return p.cloud.acc !== acc ? 'move' : p.cloud.code === code ? 'same' : 'join';
+  return p.left && p.left !== acc && hasWork(p) ? 'apart' : 'join';
+}
+// Прочитать аккаунт, ничего в него не записывая
+const cloudRead = (c) => cloudPost(cloudBody(Object.assign({}, c, { own: emptySlice(), base: null, paste: null })));
+const linkErr = (e) => (e === 'net' ? 'Нет связи с облаком. Код не сохранён — попробуйте, когда будет интернет.' : CLOUD_ERR[e] || 'Облако сейчас не отвечает. Попробуйте позже.');
+const CODE_BAD = 'В личном коде 8 букв и цифр, например ABCD-2345. Букв O, I, L и цифр 0, 1 в нём не бывает.';
+const isProgressCode = (text) => /NEG1\./i.test(text);
+const LINK_FAIL = 'Не получилось подключить. Попробуйте ещё раз.';
+
+// Подключить профиль к аккаунту кода. Код сохраняется, только когда сервер его принял. → '' или текст ошибки
+async function cloudLink(p, text, acc) {
   const code = normCloudCode(text);
-  if (!code) return 'В личном коде 8 букв и цифр, например ABCD-2345. Букв O, I, L и цифр 0, 1 в нём не бывает.';
-  const twin = Object.values(DB.profiles).find((x) => x !== p && x.cloud && x.cloud.code === code);
-  if (twin) return 'Этот код уже у ученика «' + twin.name + '» на этом устройстве. У каждого ученика свой код.';
-  if (p.cloud && p.cloud.code === code) { await cloudSync(p, 'force'); return p.cloud && p.cloud.err ? cloudErr(p.cloud.err) : ''; }
-  const c = newCloud(p, code), sent = cloudMark(c), was = JSON.stringify(sliceOf(p));
-  const res = await cloudPost(cloudBody(c));
-  if (DB.profiles[p.id] !== p) return 'Не получилось подключить. Попробуйте ещё раз.';
-  if (!res.ok) return res.error === 'net' ? 'Нет связи с облаком. Код не сохранён — попробуйте, когда будет интернет.' : CLOUD_ERR[res.error] || 'Облако сейчас не отвечает. Попробуйте позже.';
+  if (!code) return isProgressCode(text) ? ENTRY_T.isProgress : CODE_BAD;
+  acc = acc || ACC_OLD;
+  const plan = cloudPlan(p, code, acc), was = p.cloud;
+  if (plan === 'taken') return ACC_T.errTaken(cloudTwin(code, acc, p).name, acc);
+  if (plan === 'apart') return ACC_T.apart(p.name, p.left, acc);
+  if (plan === 'same') { await cloudSync(p, 'force'); return p.cloud && p.cloud.err ? cloudErr(p.cloud.err) : ''; }
+  if (plan === 'move') return cloudMove(p, code, acc);
+  // Сначала только чтение. Прогресс уходит, когда выбор уже записан на устройстве: оборвалась связь — отправится в тот же аккаунт,
+  // а не останется там навсегда, пока ученик выбирает другой.
+  const res = await cloudRead(newCloud(p, code, acc));
+  if (!res.ok) return linkErr(res.error);
+  if (DB.profiles[p.id] !== p || p.cloud !== was || cloudTwin(code, acc, p)) return LINK_FAIL;
   backup('перед подключением облака');
-  const now = sliceOf(p);
+  const c = linkTo(p, code, acc); // сейчас, а не до запроса: пока ждали, ученик мог ответить ещё
+  p.cloud = c; delete p.left; delete p.off;
+  if (hasWork(p)) { saveDb(); await cloudSync(p, 'force'); } else { c.base = c.paste = null; cloudApply(p, c, cloudMark(c), res); saveDb(); }
+  return '';
+}
+// Сменить аккаунт. Прежний прогресс уходит с экрана, только когда сервер подтвердил, что он сохранён целиком.
+async function cloudMove(p, code, acc) {
+  const was = p.cloud, old = was.acc;
+  for (let i = 0; cloudGoing.has(was) && i < 350; i++) await new Promise((r) => setTimeout(r, 100));
+  await cloudSync(p, 'force');
+  const saved = () => p.cloud === was && !was.dirty && !was.err && !was.base && !was.paste;
+  if (!saved()) return CLOUD_STOP.includes(was.err) ? CLOUD_ERR[was.err] : ACC_T.errUnsaved(old);
+  // Номер устройства прежний: счёт у каждого аккаунта на сервере свой, а вернёмся — продолжится тот же, без новых устройств
+  const c = Object.assign(newCloud(p, code, acc), { dev: was.dev, base: null, paste: null, dirty: false, home: was.code === code ? was.home : 0 });
+  const res = await cloudRead(c);
+  if (!res.ok) return res.error === 'net' ? ACC_T.errNet : CLOUD_ERR[res.error] || ACC_T.errBusy;
+  if (p.run && DB.profiles[p.id] === p && p.cloud === was) { closeRun(p); saveDb(); if (was.dirty) await cloudSync(p, 'force'); } // микс остаётся в прежнем аккаунте
+  if (DB.profiles[p.id] !== p || !saved() || cloudTwin(code, acc, p)) return ACC_T.errUnsaved(old);
+  backup('перед сменой аккаунта');
+  p.topics = {}; p.days = {}; p.mixes = []; p.run = null; p.created = dayNum(dayKey());
+  delete p.imp; delete p.left; delete p.off;
   p.cloud = c;
-  cloudApply(p, c, sent, res);
-  if (JSON.stringify(now) !== was) { c.paste = now; c.dirty = true; cloudLater(); } // ответы, данные, пока шёл запрос
+  cloudApply(p, c, cloudMark(c), res);
   saveDb();
   return '';
+}
+// Открыть аккаунт отдельным профилем → { p } или { err }
+async function cloudOpen(name, code, acc) {
+  if (cloudTwin(code, acc)) return { err: ACC_T.errTaken(cloudTwin(code, acc).name, acc) };
+  const p = newProfile(name), c = newCloud(p, code, acc);
+  c.base = null; c.dirty = false;
+  const res = await cloudRead(c);
+  if (!res.ok) return { err: res.error === 'net' ? ACC_T.errNet : CLOUD_ERR[res.error] || ACC_T.errBusy };
+  if (cloudTwin(code, acc)) return { err: ACC_T.errTaken(cloudTwin(code, acc).name, acc) };
+  p.cloud = c;
+  cloudApply(p, c, cloudMark(c), res);
+  DB.profiles[p.id] = p; saveDb();
+  return { p };
 }
 
 /* ===== js/40-ui.js ===== */
@@ -1465,7 +1673,7 @@ function show() {
   const p = me();
   const app = $('#app');
   document.documentElement.classList.toggle('train', !!p && (UI.view === 'topic' || UI.view === 'mixrun'));
-  if (!p) app.innerHTML = viewStart();
+  if (!p) app.innerHTML = viewEntry(); // вход — 42-entry.js
   else if (UI.view === 'topic' || UI.view === 'mixrun') app.innerHTML = viewTrain();
   else if (UI.view === 'mixres') app.innerHTML = viewMixRes();
   else app.innerHTML = UI.tab === 'mix' ? viewMix() : viewProg();
@@ -1498,24 +1706,15 @@ function dayTurn() {
 }
 function go(patch) { Object.assign(UI, patch); show(); window.scrollTo(0, 0); enter(); }
 
-// ---------- первое открытие ----------
-function viewStart() {
-  return '<div class="start">'
-    + '<div class="logo">Negative Numbers</div>'
-    + '<p class="lead">Тренажёр: примеры с отрицательными числами — от двух чисел до порядка действий и задач</p>'
-    + '<div class="card"><div class="exs">' + START_EX.map(([q, x]) => '<div><span class="label">' + q + '</span><span class="mx">' + render(x) + '</span></div>').join('') + '</div></div>'
-    + '<div class="card"><h3>Как вас зовут?</h3><p>Имя увидит репетитор, когда вы отправите ему прогресс.</p>'
-    + '<div style="margin-top:12px"><input class="text" id="inName" type="text" autocomplete="given-name" maxlength="40" placeholder="Имя" enterkeyhint="go"></div>'
-    + '<div class="row" style="margin-top:12px"><button type="button" class="btn primary big wide" data-act="start">Начать</button></div></div>'
-    + '<button type="button" class="btn ghost" data-act="paste">У меня есть код прогресса</button>'
-    + '</div>';
-}
+// аккаунт профиля (34-accounts.js); без облака — ничего
+const accPill = (p) => (accOf(p) ? '<span class="pill a' + accOf(p) + '">' + accName(p) + '</span>' : '');
 
 // ---------- «Программа» ----------
 function todayCard(p) {
   const d = p.days[dayKey()] || { n: 0, ok: 0, s: 0, m: [], tp: [] };
   const mins = Math.round(d.s / 60);
-  let h = '<section class="card today"><div class="row" style="justify-content:space-between"><h2>Сегодня</h2><span class="small">' + esc(p.name) + ' · ' + dayText(dayKey()) + '</span></div>';
+  let h = '<section class="card today"><div class="row" style="justify-content:space-between"><h2>Сегодня</h2><span class="small">' + (accOf(p) ? '' : esc(p.name) + ' · ') + dayText(dayKey()) + '</span></div>';
+  if (accOf(p)) h += '<div class="who"><b>' + esc(p.name) + '</b>' + accPill(p) + '</div>';
   h += '<div class="stats"><div class="stat"><b>' + d.n + '</b><span>' + plural(d.n, 'задание', 'задания', 'заданий') + '</span></div>'
     + '<div class="stat"><b>' + (d.n ? pct(d.ok, d.n) + '%' : '—') + '</b><span>верно</span></div>'
     + '<div class="stat"><b>' + mins + '</b><span>мин</span></div></div>';
@@ -1530,7 +1729,7 @@ const START_EX = [
 ];
 function viewProg() {
   const p = me();
-  let h = todayCard(p);
+  let h = todayCard(p) + hintCard();
   for (const L of LEVELS) {
     const ts = TOPICS.filter((t) => t.lv === L.lv);
     const done = ts.filter((t) => isMastered(p, t.id)).length;
@@ -1685,8 +1884,7 @@ function startMix() {
 function finishMix() {
   const p = me(), run = p.run;
   if (!run) { go({ view: null, tab: 'mix' }); return; }
-  if (run.i > 0) { const x = { d: dayNum(dayKey()), n: run.i, ok: run.ok, k: run.k || [], lv: run.lv }; p.mixes.push(x); p.mixes = p.mixes.slice(-12); cloudMix(p, x); }
-  p.run = null; saveDb();
+  closeRun(p); saveDb();
   if (p.cloud) cloudSync(p);
   go({ view: 'mixres', mixRes: run, task: null });
 }
@@ -1739,14 +1937,14 @@ function sheetHtml() {
   if (s.kind === 'me') {
     const t = totals(p);
     const theme = store.get('theme', 'auto');
-    let h = sheetHead(esc(p.name));
+    let h = sheetHead(esc(p.name) + (accOf(p) ? ' ' + accPill(p) : ''));
     h += '<div class="card"><div class="stats"><div class="stat"><b>' + t.n + '</b><span>всего заданий</span></div><div class="stat"><b>' + (t.n ? pct(t.ok, t.n) + '%' : '—') + '</b><span>верно</span></div><div class="stat"><b>' + t.m + '</b><span>из ' + TOPICS.length + ' тем освоено</span></div></div></div>';
     const btns = '<div class="next" style="margin-top:12px"><button type="button" class="btn primary wide" data-act="share">Отправить прогресс</button><button type="button" class="btn wide" data-act="paste">Вставить код</button></div></div>';
     // подключённому к облаку код нужен редко — он внизу окна, под заголовком «Запасной код»
     if (!p.cloud) h += '<div class="card"><h3>Прогресс</h3><p>Прогресс хранится только на этом устройстве. Отправляйте его репетитору — код можно вставить на другом устройстве и продолжить.</p>' + btns;
     h += cloudCard(p, s.data);
     const list = profileList();
-    h += '<div class="card"><h3>Ученики на этом устройстве</h3><div class="plist" style="margin-top:10px">' + list.map((x) => '<button type="button" class="btn wide" data-act="switch" data-id="' + x.id + '"><span>' + esc(x.name) + '</span>' + (x.id === p.id ? '<span class="pill g">сейчас</span>' : '<span class="small">' + tasksWord(totals(x).n) + '</span>') + '</button>').join('') + '</div>'
+    h += '<div class="card"><h3>Ученики на этом устройстве</h3><div class="plist" style="margin-top:10px">' + list.map((x) => '<button type="button" class="btn wide" data-act="switch" data-id="' + x.id + '"><span class="who">' + esc(x.name) + accPill(x) + '</span>' + (x.id === p.id ? '<span class="pill g">сейчас</span>' : '<span class="small">' + tasksWord(totals(x).n) + '</span>') + '</button>').join('') + '</div>'
       + (s.data.add ? '<div class="row" style="margin-top:10px"><input class="text" id="inNew" type="text" maxlength="40" placeholder="Имя ученика" style="flex:1"><button type="button" class="btn primary" data-act="addok">Добавить</button></div>'
         : s.data.rename ? '<div class="row" style="margin-top:10px"><input class="text" id="inRen" type="text" maxlength="40" value="' + esc(p.name) + '" style="flex:1"><button type="button" class="btn primary" data-act="renok">Сохранить</button></div>'
           : '<div class="row" style="margin-top:8px"><button type="button" class="btn ghost" data-act="add">+ Добавить ученика</button><button type="button" class="btn ghost" data-act="rename">Изменить имя</button></div>') + '</div>';
@@ -1766,20 +1964,27 @@ function sheetHtml() {
     const c = s.data.prof;
     if (c) {
       const ct = totals(c);
-      const same = Object.values(DB.profiles).find((x) => x.name.toLowerCase() === c.name.toLowerCase());
+      // тот же ученик — то же имя; прогресс разных аккаунтов не смешиваем, поэтому чужой аккаунт не предлагаем
+      const fits = (x) => !accOf(x) || !accOf(c) || accOf(x) === accOf(c);
+      const all = profileList().filter((x) => x.name.toLowerCase() === c.name.toLowerCase() && fits(x));
+      const exact = accOf(c) ? all.filter((x) => accOf(x) === accOf(c)) : [];
+      const twins = exact.length ? exact : all;
+      const full = (x) => esc(x.name) + (accOf(x) ? ' · ' + accName(x) : '');
       const last = Object.keys(c.days).sort().pop();
-      h += '<div class="card"><h3>В коде: ' + esc(c.name) + '</h3><p>' + tasksWord(ct.n) + ', верно ' + ct.ok + ', освоено тем: ' + ct.m + (last ? '. Последнее занятие — ' + dayText(last) : '') + '.</p></div>';
-      if (same) {
+      h += '<div class="card"><h3>В коде: ' + full(c) + '</h3><p>' + tasksWord(ct.n) + ', верно ' + ct.ok + ', освоено тем: ' + ct.m + (last ? '. Последнее занятие — ' + dayText(last) : '') + '.</p></div>';
+      for (const same of twins) {
         const st = totals(same);
-        h += '<div class="card"><h3>Сейчас на устройстве: ' + esc(same.name) + '</h3><p>' + tasksWord(st.n) + ', верно ' + st.ok + ', освоено тем: ' + st.m + '. Прогресс объединится: по каждой теме останется более новое состояние, ничего не пропадёт. Перед этим приложение сохранит копию.</p></div>'
-          + '<button type="button" class="btn primary big wide" data-act="merge" data-id="' + same.id + '">Объединить с «' + esc(same.name) + '»</button>';
-      } else {
+        h += '<div class="card"><h3>Сейчас на устройстве: ' + full(same) + '</h3><p>' + tasksWord(st.n) + ', верно ' + st.ok + ', освоено тем: ' + st.m + '. Прогресс объединится: по каждой теме останется более новое состояние, ничего не пропадёт. Перед этим приложение сохранит копию.</p></div>'
+          + '<button type="button" class="btn primary big wide" data-act="merge" data-id="' + same.id + '">Объединить с «' + full(same) + '»</button>';
+      }
+      if (!twins.length) {
         h += '<button type="button" class="btn primary big wide" data-act="addcode">Добавить ученика «' + esc(c.name) + '»</button>';
-        if (p) h += '<button type="button" class="btn wide" data-act="merge" data-id="' + p.id + '">Объединить с текущим — «' + esc(p.name) + '»</button>';
+        if (p && fits(p)) h += '<button type="button" class="btn wide" data-act="merge" data-id="' + p.id + '">Объединить с текущим — «' + full(p) + '»</button>';
       }
     }
     return h;
   }
+  if (s.kind === 'acc') return accSheet(s.data);
   if (s.kind === 'copy') {
     return sheetHead('Отправить прогресс') + '<p class="small" style="margin:0">Скопируйте текст и отправьте репетитору (Telegram, WhatsApp).</p><textarea class="text" id="outCode" readonly>' + esc(s.data.text) + '</textarea><button type="button" class="btn primary wide" data-act="copy">Скопировать</button>';
   }
@@ -1792,15 +1997,17 @@ function cloudCard(p, data) {
   let h = '<div class="card" id="cloud"><h3>Облако' + (c ? ' <span class="pill ' + (c.err ? 'b' : 'g') + '">' + (c.err ? 'не сохранено' : 'подключено') + '</span>' : '') + '</h3>';
   if (data.cloud) {
     h += '<p>Введите личный код — его даёт репетитор. У каждого ученика свой код.</p>'
-      + '<div class="row" style="margin-top:10px"><input class="text" id="inCloud" type="text" maxlength="40" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" enterkeyhint="go" placeholder="ABCD-2345" value="' + esc(data.text || '') + '"' + (UI.linking ? ' disabled' : '') + ' style="flex:1">'
+      + '<div class="row" style="margin-top:10px"><input class="text" id="inCloud" type="text" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" enterkeyhint="go" placeholder="ABCD-2345" value="' + esc(data.text || '') + '"' + (UI.linking ? ' disabled' : '') + ' style="flex:1">'
       + '<button type="button" class="btn primary" data-act="cloudok"' + (UI.linking ? ' disabled' : '') + '>' + (UI.linking ? 'Проверяю…' : 'Подключить') + '</button></div>'
       + (data.err ? '<div class="fb no" style="margin-top:10px">' + esc(data.err) + '</div>' : '');
   } else if (c) {
-    h += '<p>' + (c.at ? 'Сохранено ' + new Date(c.at).toLocaleString('ru-RU', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) + '.' : 'Ещё не сохранено.')
+    h += '<p class="who">' + ACC_T.line + ' ' + accPill(p) + '</p><p>' + (c.at ? 'Сохранено ' + new Date(c.at).toLocaleString('ru-RU', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) + '.' : 'Ещё не сохранено.')
       + (c.dirty && !c.err ? ' Новые ответы отправятся сами.' : '') + ' Чтобы продолжить на другом устройстве, введите там тот же код.</p>'
       + (c.err ? '<div class="warn" style="margin-top:10px">' + esc(cloudErr(c.err)) + '</div>' : '')
       + (data.showCode ? '<p style="margin-top:10px">Личный код: <b id="myCode">' + showCloudCode(c.code) + '</b></p>' : '')
-      + '<div class="next" style="margin-top:12px"><button type="button" class="btn wide" data-act="cloudnow">Сохранить сейчас</button></div>'
+      + '<div class="next" style="margin-top:12px"><button type="button" class="btn wide" data-act="cloudnow">Сохранить сейчас</button>'
+      + '<button type="button" class="btn wide" data-act="acclist"' + (UI.linking ? ' disabled' : '') + '>' + (UI.linking ? ACC_T.wait : ACC_T.change) + '</button></div>'
+      + (data.err ? '<div class="fb no" style="margin-top:10px">' + esc(data.err) + '</div>' : '')
       + '<div class="row" style="margin-top:8px;gap:0 10px">' + (data.showCode ? '' : '<button type="button" class="btn ghost" data-act="cloudshow">Показать код</button>')
       + '<button type="button" class="btn ghost" data-act="cloudin">Другой код</button><button type="button" class="btn ghost danger" data-act="cloudoff">Отключить</button></div>';
   } else {
@@ -1816,18 +2023,106 @@ cloudShown = (changed) => {
   if (meSheetIdle()) refreshSheet();
   if (changed && me() && !UI.view) { const y = window.scrollY; show(); window.scrollTo(0, y); }
 };
+// Код введён: какие на нём есть аккаунты. Сервер ещё без аккаунтов — подключаем сразу, как раньше
 async function cloudConnect() {
   const p = me(), data = UI.sheet.data;
   if (UI.linking) return;
   data.text = $('#inCloud').value; data.err = '';
   UI.linking = true; refreshSheet();
-  let err = '';
-  try { err = await cloudLink(p, data.text); } finally { UI.linking = false; }
+  let err = '', list = null;
+  const code = normCloudCode(data.text);
+  try {
+    const r = code ? await cloudAccounts(code) : { ok: 1, list: null };
+    if (!r.ok) err = linkErr(r.error);
+    else if (r.list) list = r.list;
+    else err = await cloudLink(p, data.text, ACC_OLD);
+  } finally { UI.linking = false; }
   const here = UI.sheet && UI.sheet.data === data; // окно могли закрыть, пока шёл запрос
+  if (list) { if (here) openSheet('acc', { pid: p.id, code, list, step: 'pick' }); return; }
   if (err) { if (here) { data.err = err; refreshSheet(); } else toast(err, 5000); return; }
   if (here) { UI.sheet.data = {}; refreshSheet(); }
   if (me() === p) cloudShown(true);
   toast('Подключено: прогресс сохраняется в облаке', 3500);
+}
+
+// ---------- выбор аккаунта ----------
+async function accList() { // «Сменить аккаунт»: код уже есть
+  const p = me(), data = UI.sheet.data;
+  if (UI.linking || !p.cloud) return;
+  const code = p.cloud.code;
+  data.err = ''; UI.linking = true; refreshSheet();
+  let r;
+  try { r = await cloudAccounts(code); } finally { UI.linking = false; }
+  if (!UI.sheet || UI.sheet.data !== data) return;
+  if (r.ok && r.list) { openSheet('acc', { pid: p.id, code, list: r.list, step: 'pick' }); return; }
+  data.err = r.ok ? ACC_T.errOld : r.error === 'net' ? ACC_T.errNet : CLOUD_ERR[r.error] || ACC_T.errBusy;
+  refreshSheet();
+}
+const accInfo = (r) => (r ? tasksWord(r.n) + ', ' + ACC_T.right(pct(r.ok, r.n)) + (r.day === null ? '' : ' · ' + (dayFromNum(r.day) === dayKey() ? ACC_T.today : dayText(dayFromNum(r.day)))) : ACC_T.empty);
+// непустые аккаунты кода, которых на этом устройстве ещё нет
+const accFree = (d) => ACCS.filter((a) => d.list[a] && !cloudTwin(d.code, a));
+function accSheet(d) {
+  const p = DB.profiles[d.pid], off = UI.linking ? ' disabled' : '';
+  const btn = (act, text, cls) => '<button type="button" class="btn wide ' + (cls || '') + '" data-act="' + act + '"' + off + '>' + text + '</button>';
+  let h = sheetHead(d.step === 'sure' ? ACC_T.sure(d.acc) : ACC_T.title);
+  const say = (lines) => '<div class="card">' + lines.filter(Boolean).map((x) => '<p>' + esc(x) + '</p>').join('') + '</div>';
+  if (d.step === 'pick') {
+    h += '<p class="small" style="margin:0">' + esc(p.cloud ? ACC_T.pickOther(p.name, p.cloud.acc) : ACC_T.pick(p.name)) + '</p><div class="accs">';
+    for (const a of ACCS) {
+      const twin = cloudTwin(d.code, a), mine = twin === p;
+      h += '<button type="button" class="btn wide acc" data-act="accpick" data-acc="' + a + '"' + (mine ? ' disabled' : off) + '><b>' + ACC_NAMES[a] + '</b><span class="small">' + esc(accInfo(d.list[a])) + '</span>'
+        + (twin ? '<span class="small">' + esc(mine ? ACC_T.here : ACC_T.taken(twin.name)) + '</span>' : '') + '</button>';
+    }
+    h += '</div>';
+    const free = accFree(d);
+    if (!p.cloud && !hasWork(p) && free.length > 1) h += '<div class="next">' + btn('accall', ACC_T.all(free.length), 'primary') + '<p class="small" style="margin:0;text-align:center">' + ACC_T.allHint + '</p></div>';
+  } else if (d.step === 'sure') {
+    const plan = cloudPlan(p, d.code, d.acc), there = d.list[d.acc], n = tasksWord(totals(p).n);
+    if (plan === 'move') h += say([ACC_T.move(p.name, p.cloud.acc, d.acc), (p.cloud.code === d.code ? ACC_T.moveOld : ACC_T.moveOldCode)(n, p.cloud.acc), there ? ACC_T.moveNew(tasksWord(there.n)) : ACC_T.moveNewEmpty, p.run ? ACC_T.moveRun : '']);
+    else if (plan === 'apart') h += say([ACC_T.apart(p.name, p.left, d.acc)]);
+    else h += say([ACC_T.join(p.name, n, d.acc), there ? ACC_T.joinThere(tasksWord(there.n)) : '']);
+    h += '<div class="next">' + (plan === 'apart' ? '' : btn('accgo', plan === 'move' ? ACC_T.goMove : ACC_T.goJoin, 'primary')) + btn('accapart', ACC_T.goApart, plan === 'apart' ? 'primary' : '') + btn('accback', ACC_T.back, 'ghost') + '</div>';
+  } else {
+    h += '<p class="small" style="margin:0">' + ACC_T.more(accOf(p)) + '</p><div class="card"><div class="mixlist" style="margin:0">' + accFree(d).map((a) => '<div><b>' + ACC_NAMES[a] + '</b><span>' + esc(accInfo(d.list[a])) + '</span></div>').join('') + '</div></div>'
+      + '<div class="next">' + btn('accmore', ACC_T.goMore, 'primary') + '<button type="button" class="btn ghost wide" data-act="close"' + off + '>' + ACC_T.noMore + '</button></div>';
+  }
+  if (UI.linking) h += '<p class="small" style="text-align:center;margin:0">' + ACC_T.wait + '</p>';
+  if (d.err) h += '<div class="fb no">' + esc(d.err) + '</div>';
+  return h;
+}
+function accPick(a) {
+  const d = UI.sheet.data, p = DB.profiles[d.pid], twin = cloudTwin(d.code, a, p);
+  d.err = twin ? ACC_T.errTaken(twin.name, a) : '';
+  d.acc = a;
+  if (twin) { refreshSheet(); return; }
+  if (cloudPlan(p, d.code, a) === 'join' && !hasWork(p)) { accRun([a], true); return; } // в профиле пусто — объяснять нечего
+  d.step = 'sure'; refreshSheet(); $('#sheet').scrollTop = 0;
+}
+// accs — что открыть; into — первый из них в самом профиле, остальные — отдельными профилями с тем же именем
+async function accRun(accs, into) {
+  const d = UI.sheet.data, p = DB.profiles[d.pid];
+  if (UI.linking || !p || !accs.length) return;
+  const more = d.step === 'more', moved = !!p.cloud && into;
+  UI.linking = true; d.err = ''; refreshSheet();
+  let err = '', done = 0, last = p;
+  try {
+    for (const a of accs) {
+      if (into && !done) err = await cloudLink(p, d.code, a);
+      else { const r = await cloudOpen(p.name, d.code, a); err = r.err || ''; if (r.p) last = r.p; }
+      if (err) break;
+      done++;
+    }
+  } finally { UI.linking = false; }
+  const here = !!UI.sheet && UI.sheet.data === d;
+  if (done && !into && !more && DB.profiles[last.id]) { DB.cur = last.id; saveDb(); }
+  // экран с прежним прогрессом больше не нужен; открытое тем временем задание без ответа — тоже: оно из прежнего аккаунта
+  if (done && (moved || me() !== p || !UI.view)) go({ view: null, task: null, answered: null, mixRes: null, tab: UI.view ? 'prog' : UI.tab });
+  if (err) { if (here) { d.err = err; refreshSheet(); } else toast(err, 5000); return; }
+  if (here) {
+    if (!moved && into && !more && accs.length === 1 && accFree(d).length) { d.step = 'more'; refreshSheet(); return; } // без всплывающего сообщения: оно закрыло бы кнопки
+    closeSheet();
+  }
+  toast(accs.length > 1 || more ? ACC_T.doneMany(done) : ACC_T.doneMove(last.name, accOf(last)), 3500);
 }
 
 // ---------- отправить прогресс ----------
@@ -1835,6 +2130,7 @@ function reportText(p) {
   const k = dayKey(), d = p.days[k];
   const t = totals(p);
   const lines = ['Negative Numbers — ' + p.name];
+  if (accOf(p)) lines.push(ACC_T.report(accOf(p)));
   if (d && d.n) {
     lines.push('Сегодня, ' + dayText(k) + ': ' + tasksWord(d.n) + ', верно ' + d.ok + ' (' + pct(d.ok, d.n) + '%), ' + Math.round(d.s / 60) + ' мин.');
     if (d.tp.length) lines.push('Темы: ' + d.tp.map((id) => TOPIC[id].t + (d.m.includes(id) ? ' (освоена)' : '')).join('; ') + '.');
@@ -1873,6 +2169,10 @@ function tapEcho(e, b) {
   TAP.t = e.timeStamp; TAP.x = e.clientX; TAP.y = e.clientY;
   return false;
 }
+function readCode(text) {
+  try { UI.sheet.data = { text, prof: unpackCode(text) }; } catch (err) { UI.sheet.data = { text, err: normCloudCode(text) ? ENTRY_T.isPersonal : err.message }; }
+  refreshSheet();
+}
 function onClick(e) {
   const b = e.target.closest('button, [data-act]');
   if (!b || b.disabled || tapEcho(e, b)) return;
@@ -1896,8 +2196,15 @@ function onClick(e) {
     case 'start': {
       const name = ($('#inName').value || '').trim();
       if (!name) { toast('Напишите имя'); $('#inName').focus(); return; }
-      addProfile(name); go({ tab: 'prog', view: null }); return;
+      entryState().name = name.slice(0, 40); entryGo(1); return;
     }
+    case 'login': entryLogin(); return;
+    case 'nocode': entryNoCode(); return;
+    case 'loginacc': entryPick([+b.dataset.acc]); return;
+    case 'loginall': entryPick(ACCS.filter((a) => entryState().list[a])); return;
+    case 'loginback': entryGo(-1); return;
+    case 'hintgo': openSheet('me', { cloud: true }); { const i = $('#inCloud'); i.scrollIntoView({ block: 'center' }); i.focus({ preventScroll: true }); } return;
+    case 'hintoff': { store.set('codeHint', 0); const y = window.scrollY; show(); window.scrollTo(0, y); return; }
     case 'next': nextStep(); return;
     case 'goto': UI.topic = +b.dataset.id; UI.recent = []; newTask(); go(); return;
     case 'back': go({ view: null, task: null, answered: null, mixRes: null }); return;
@@ -1909,14 +2216,10 @@ function onClick(e) {
     case 'paste': openSheet('paste'); setTimeout(() => { const t = $('#inCode'); if (t) t.focus(); }, 50); return;
     case 'close': closeSheet(); return;
     case 'copy': copyText(UI.sheet.data.text).then((ok) => toast(ok ? 'Скопировано — вставьте в сообщение' : 'Выделите текст и скопируйте вручную')); return;
-    case 'readcode': {
-      const text = $('#inCode').value;
-      try { UI.sheet.data = { text, prof: unpackCode(text) }; } catch (err) { UI.sheet.data = { text, err: err.message }; }
-      refreshSheet(); return;
-    }
+    case 'readcode': readCode($('#inCode').value); return;
     case 'addcode': {
       const c = UI.sheet.data.prof;
-      if (me()) backup('перед загрузкой кода');
+      if (me()) backup('перед загрузкой кода'); else entryEnd();
       c.id = newProfile(c.name).id; c.imp = true;
       DB.profiles[c.id] = c; DB.cur = c.id; saveDb();
       closeSheet(); go({ view: null, tab: 'prog' }); toast('Добавлен ученик ' + c.name); return;
@@ -1928,7 +2231,7 @@ function onClick(e) {
       if (dst.cloud) cloudSync(dst);
       closeSheet(); go({ view: null, tab: 'prog' }); toast('Прогресс объединён'); return;
     }
-    case 'switch': if (b.dataset.id !== DB.cur) { DB.cur = b.dataset.id; saveDb(); closeSheet(); go({ view: null, tab: 'prog' }); toast('Сейчас: ' + me().name); cloudSync(me()); } return;
+    case 'switch': if (b.dataset.id !== DB.cur) { DB.cur = b.dataset.id; saveDb(); closeSheet(); go({ view: null, tab: 'prog' }); toast(accOf(me()) ? ACC_T.doneMove(me().name, accOf(me())) : 'Сейчас: ' + me().name); cloudSync(me()); } return;
     case 'add': UI.sheet.data = { add: true }; refreshSheet(); setTimeout(() => $('#inNew') && $('#inNew').focus(), 30); return;
     case 'addok': { const n = ($('#inNew').value || '').trim(); if (!n) return; addProfile(n); closeSheet(); go({ view: null, tab: 'prog' }); toast('Добавлен ученик ' + n); return; }
     case 'rename': UI.sheet.data = { rename: true }; refreshSheet(); setTimeout(() => $('#inRen') && $('#inRen').focus(), 30); return;
@@ -1942,6 +2245,13 @@ function onClick(e) {
     }
     case 'cloudin': UI.sheet.data = { cloud: true }; refreshSheet(); setTimeout(() => $('#inCloud') && $('#inCloud').focus(), 30); return;
     case 'cloudok': cloudConnect(); return;
+    case 'acclist': accList(); return;
+    case 'accpick': accPick(+b.dataset.acc); return;
+    case 'accback': UI.sheet.data.step = 'pick'; UI.sheet.data.err = ''; refreshSheet(); return;
+    case 'accgo': accRun([UI.sheet.data.acc], true); return;
+    case 'accapart': accRun([UI.sheet.data.acc], false); return;
+    case 'accall': accRun(accFree(UI.sheet.data), true); return;
+    case 'accmore': accRun(accFree(UI.sheet.data), false); return;
     case 'cloudshow': UI.sheet.data = { showCode: true }; refreshSheet(); return;
     case 'cloudnow': cloudSync(p, 'force').then(() => { if (p.cloud) toast(p.cloud.err ? cloudErr(p.cloud.err) : p.cloud.dirty ? 'Отправляю…' : 'Сохранено в облаке', p.cloud.err ? 5000 : 2600); }); return;
     case 'cloudoff':
@@ -1957,13 +2267,150 @@ function onKey(e) {
     return;
   }
   const a = document.activeElement;
-  if (a && a.matches('input, textarea')) { if (e.key === 'Enter' && a.id === 'inName') { e.preventDefault(); $('[data-act="start"]').click(); } return; }
+  if (a && a.matches('input, textarea')) { if (e.key === 'Enter' && (a.id === 'inName' || a.id === 'inLogin')) { e.preventDefault(); $(a.id === 'inName' ? '[data-act="start"]' : '[data-act="login"]').click(); } return; }
   if (UI.view === 'topic' || UI.view === 'mixrun') {
     if (e.repeat && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); return; } // клавишу держат: ответ и «Дальше» — разные нажатия
     if (!UI.answered && /^[1-6]$/.test(e.key)) { answer(+e.key - 1); e.preventDefault(); }
     else if (UI.answered && e.key === 'Enter' && a === document.body) { const nb = $('#bNext'); if (nb) { nb.click(); e.preventDefault(); } }
   }
 }
+
+/* ===== js/42-entry.js ===== */
+// ===================== Вход: личный код → аккаунт → имя → главный экран =====================
+// Пока на устройстве нет ни одного профиля, вместо приложения идёт эта цепочка. Введённое сохраняется сразу (neg:entry):
+// закрыли посреди входа или приложение обновилось — продолжится с того же места.
+// Новый экран (языки, установка на экран «Домой») — ещё одна строка в ENTRY_STEPS в нужном месте: { id, skip, view }.
+// skip — когда экран не нужен. Кнопки переходят через entryGo(±1) и ничего не знают о соседях.
+const ENTRY_STEPS = [
+  { id: 'code', skip: () => false, view: entryCode },
+  { id: 'acc', skip: (e) => !e.code || !e.list, view: entryAcc }, // без кода и на прежнем сервере выбирать нечего
+  { id: 'name', skip: () => false, view: entryName },
+];
+// text — что набрано в поле кода; code — принятый сервером код; list — его аккаунты; accs — выбранные; name — имя
+let ENTRY = null;
+let entryAsk = 0;    // номер запроса: ушли с экрана — ответ уже не нужен
+let entryWait = false, entryErr = '';
+function entryState() {
+  if (ENTRY) return ENTRY;
+  const s = store.get('entry', null) || {}, str = (v, n) => (typeof v === 'string' ? v.slice(0, n) : '');
+  const e = { step: s.step, text: str(s.text, 200), code: normCloudCode(s.code), list: null, accs: [], name: str(s.name, 40) };
+  if (e.code && s.list && typeof s.list === 'object') { e.list = {}; for (const a of ACCS) { const r = s.list[a]; e.list[a] = r && r.n > 0 && r.ok >= 0 ? { n: r.n, ok: r.ok, day: Number.isInteger(r.day) ? r.day : null } : null; } }
+  if (Array.isArray(s.accs)) e.accs = ACCS.filter((a) => s.accs.includes(a));
+  const st = ENTRY_STEPS.find((x) => x.id === e.step);
+  if (!st || st.skip(e) || (e.step === 'name' && e.code && !e.accs.length)) e.step = ENTRY_STEPS[0].id;
+  return (ENTRY = e);
+}
+const entrySave = () => store.set('entry', ENTRY);
+function entryGo(d) {
+  const e = entryState();
+  let i = ENTRY_STEPS.findIndex((x) => x.id === e.step) + d;
+  while (ENTRY_STEPS[i] && ENTRY_STEPS[i].skip(e)) i += d;
+  if (i >= ENTRY_STEPS.length) { entryDone(); return; }
+  if (i < 0) return;
+  e.step = ENTRY_STEPS[i].id; entryErr = ''; entrySave(); go();
+}
+function viewEntry() {
+  const e = entryState();
+  return '<div class="start" data-step="' + e.step + '">' + ENTRY_STEPS.find((x) => x.id === e.step).view(e) + '</div>';
+}
+const entryErrHtml = () => (entryErr ? '<div class="fb no" role="alert">' + esc(entryErr) + '</div>' : '');
+
+function entryCode(e) {
+  return '<div class="logo">Negative Numbers</div>'
+    + '<p class="lead">Тренажёр: примеры с отрицательными числами — от двух чисел до порядка действий и задач</p>'
+    + '<div class="card entry"><h3>' + ENTRY_T.codeTitle + '</h3><p>' + ENTRY_T.codeHint + '</p>'
+    + '<input class="text" id="inLogin" type="text" aria-label="' + ENTRY_T.codeTitle + '" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" enterkeyhint="go" placeholder="ABCD-2345" value="' + esc(e.text) + '"' + (entryWait ? ' disabled' : '') + '>'
+    + entryErrHtml()
+    + '<button type="button" class="btn primary big wide" data-act="login"' + (entryWait ? ' disabled' : '') + '>' + (entryWait ? ENTRY_T.wait : ENTRY_T.login) + '</button>'
+    + '<button type="button" class="btn ghost" data-act="nocode">' + ENTRY_T.noCode + '</button></div>'
+    + '<div class="card"><div class="exs">' + START_EX.map(([q, x]) => '<div><span class="label">' + q + '</span><span class="mx">' + render(x) + '</span></div>').join('') + '</div></div>';
+}
+function entryAcc(e) {
+  const full = ACCS.filter((a) => e.list[a]);
+  return '<div class="card entry"><h3>' + ENTRY_T.accTitle + '</h3><p>' + ENTRY_T.accHint + '</p><div class="accs">'
+    + ACCS.map((a) => '<button type="button" class="btn wide acc" data-act="loginacc" data-acc="' + a + '"><b>' + ACC_NAMES[a] + '</b><span class="small">' + esc(accInfo(e.list[a])) + '</span></button>').join('') + '</div>'
+    + (full.length > 1 ? '<button type="button" class="btn primary wide" data-act="loginall">' + ACC_T.all(full.length) + '</button><p class="small">' + ACC_T.allHint + '</p>' : '')
+    + '<button type="button" class="btn ghost" data-act="loginback">' + ENTRY_T.otherCode + '</button></div>';
+}
+function entryName(e) {
+  return '<div class="card entry"><h3>' + ENTRY_T.nameTitle + '</h3>'
+    + (e.code ? '<p class="who">' + (e.accs.length > 1 ? ENTRY_T.accMany : ACC_T.line) + ' ' + e.accs.map((a) => '<span class="pill a' + a + '">' + ACC_NAMES[a] + '</span>').join('') + '</p>' : '')
+    + '<p>' + (e.code ? ENTRY_T.nameCloud : ENTRY_T.nameLocal) + '</p>'
+    + '<input class="text" id="inName" type="text" aria-label="' + ENTRY_T.nameTitle + '" autocomplete="given-name" maxlength="40" placeholder="Имя" enterkeyhint="go" value="' + esc(e.name) + '">'
+    + '<button type="button" class="btn primary big wide" data-act="start">Начать</button>'
+    + (e.code ? '' : '<p class="small">' + ENTRY_T.local + '</p>')
+    + '<button type="button" class="btn ghost" data-act="loginback">' + ENTRY_T.back + '</button></div>'
+    // код прогресса NEG1 — не личный код: он на экране «без кода», со своим объяснением
+    + (e.code ? '' : '<div class="card entry"><p>' + ENTRY_T.progHint + '</p><button type="button" class="btn wide" data-act="paste">' + ENTRY_T.prog + '</button></div>');
+}
+
+// Набранное сохраняется с каждой буквой
+function entryInput(el) {
+  if (me() || !ENTRY) return;
+  if (el.id === 'inLogin') ENTRY.text = el.value.slice(0, 200); else if (el.id === 'inName') ENTRY.name = el.value.slice(0, 40); else return;
+  entrySave();
+  // исправляют — прежняя ошибка уже не о том, а место под клавиатурой дорого
+  if (entryErr) { entryErr = ''; const x = $('.entry .fb.no'); if (x) x.remove(); }
+}
+// Другой код — другой выбор: прежний не должен остаться от прошлой попытки
+const entryDrop = (e) => { e.code = null; e.list = null; e.accs = []; };
+async function entryLogin() {
+  const e = entryState(), raw = $('#inLogin').value;
+  if (entryWait) return;
+  if (isProgressCode(raw)) { openSheet('paste', { text: raw }); readCode(raw); return; } // вставили код прогресса — открываем его
+  e.text = raw.slice(0, 200); entryDrop(e); entrySave();
+  const code = normCloudCode(raw), ask = ++entryAsk;
+  entryErr = raw.trim() ? CODE_BAD : ENTRY_T.empty;
+  if (!code) { show(); return; }
+  entryErr = ''; entryWait = true; show();
+  const r = await cloudAccounts(code);
+  if (ask !== entryAsk || me()) return; // пока ждали, выбрали «У меня нет кода»
+  entryWait = false;
+  if (!r.ok) { entryErr = r.error === 'net' ? ENTRY_T.errNet : CLOUD_ERR[r.error] || ENTRY_T.errBusy; show(); return; }
+  e.code = code; e.list = r.list;
+  if (!r.list) e.accs = [ACC_OLD]; // сервер ещё без аккаунтов
+  entryGo(1);
+}
+function entryNoCode() { const e = entryState(); entryAsk++; entryWait = false; entryDrop(e); entryGo(1); }
+function entryPick(accs) { entryState().accs = accs; entryGo(1); }
+// Приложение закрыли на выборе аккаунта — цифры могли устареть
+async function entryFresh() {
+  const e = me() ? null : entryState();
+  if (!e || e.step !== 'acc') return;
+  const r = await cloudAccounts(e.code);
+  if (r.ok && r.list && ENTRY === e && e.list && e.step === 'acc') { e.list = r.list; entrySave(); show(); }
+}
+function entryEnd() {
+  const e = ENTRY;
+  // подсказка «Есть личный код?» — для тех, кто пользовался приложением раньше, и для тех, у кого код есть, но войти с ним не вышло
+  if (!(e && !e.code && normCloudCode(e.text))) store.set('codeHint', 0);
+  ENTRY = null; entryErr = ''; store.del('entry');
+}
+// Последний шаг. Связь здесь не нужна: код уже принят, аккаунт выбран — прогресс придёт, когда сможет.
+function entryDone() {
+  const e = entryState(), name = e.name.trim();
+  if (!name) { toast('Напишите имя'); $('#inName').focus(); return; }
+  const made = (e.code ? e.accs : [0]).map((acc) => {
+    const p = newProfile(name);
+    if (acc) p.cloud = Object.assign(newCloud(p, e.code, acc), { base: null, paste: null }); // dirty остаётся: не вышло — повторит само
+    DB.profiles[p.id] = p;
+    return p;
+  });
+  DB.cur = made[0].id; saveDb();
+  const waits = !!e.list && e.accs.some((a) => e.list[a]);
+  entryEnd(); go({ tab: 'prog', view: null });
+  if (!made[0].cloud) return;
+  if (waits) toast(ENTRY_T.loading, 12000);
+  Promise.all(made.map((p) => cloudSync(p, 'force'))).then(() => {
+    const bad = made.find((p) => p.cloud && p.cloud.err);
+    if (bad) toast(CLOUD_STOP.includes(bad.cloud.err) ? CLOUD_ERR[bad.cloud.err] : ENTRY_T.later, 6000);
+    else if (waits) toast(made.length > 1 ? ACC_T.doneMany(made.length) : ACC_T.doneMove(made[0].name, e.accs[0]), 3500);
+  });
+}
+
+// ---------- подсказка на главном экране: тем, кто пользовался приложением до входа по коду ----------
+const hintOn = () => store.get('codeHint', 1) !== 0 && !Object.values(DB.profiles).some((p) => p.cloud || p.left);
+const hintCard = () => (hintOn() ? '<section class="hint" id="codeHint"><button type="button" class="btn ghost" data-act="hintgo">' + ENTRY_T.hint + '</button><button type="button" class="sh-x" data-act="hintoff" aria-label="' + ENTRY_T.hintOff + '">✕</button></section>' : '');
 
 /* ===== js/94-update.js ===== */
 // ===================== Обновление в фоне =====================
@@ -2064,7 +2511,7 @@ async function updManual() {
 // Окно «Ученик» само по себе и задание без ответа не мешают: они возвращаются на место (appScreen).
 window.appBusy = () => {
   const s = UI.sheet;
-  return !splashGone || saveFail || !!UI.sharing || UI.linking || (!!s && !meSheetIdle());
+  return !splashGone || saveFail || !!UI.sharing || UI.linking || entryWait || (!!s && !meSheetIdle());
 };
 // Свой экран: вкладка, тема, то же самое задание (с ответом или без), итог микса, окно «Ученик».
 // restore получает то, что сохранила прежняя версия: незнакомое пропускаем.
@@ -2296,6 +2743,7 @@ function boot() {
   dailyBackup();
   document.addEventListener('click', onClick);
   document.addEventListener('keydown', onKey);
+  document.addEventListener('input', (e) => entryInput(e.target));
   $('#veil').addEventListener('click', closeSheet);
   window.addEventListener('scroll', () => $('#appbar').classList.toggle('sc', window.scrollY > 4), { passive: true });
   // незаконченный микс: открываем раздел «Микс», там кнопка «Продолжить»
@@ -2306,12 +2754,13 @@ function boot() {
   document.addEventListener('visibilitychange', dayTurn);
   window.addEventListener('pageshow', dayTurn);
   setInterval(dayTurn, 30000); // полночь, пока приложение на экране
+  entryFresh();
   cloudStart(); // раньше updStart: при сворачивании сначала отправить прогресс, потом обновляться
   updStart();
   if (saveFail) afterSplash(() => toast('Не получается сохранять прогресс: возможно, включён частный режим браузера', 6000));
 }
 // для проверок (tools/check.js)
-window.__app = { get build() { return BUILD; }, get on() { return UPD_ON; }, get found() { return updNew; }, check: updCheck, busy: isBusy, splashGone: () => splashGone, ui: UI, me, db: () => DB, seed: (n) => seedRnd(n) };
+window.__app = { get build() { return BUILD; }, get on() { return UPD_ON; }, get found() { return updNew; }, check: updCheck, busy: isBusy, waiting: () => entryWait, splashGone: () => splashGone, ui: UI, me, db: () => DB, seed: (n) => seedRnd(n) };
 window.__upd = window.__app;
 boot();
 </script>

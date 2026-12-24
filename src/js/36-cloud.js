@@ -4,13 +4,15 @@
 // На сервер уходят только личный код, случайный номер устройства и счётчики: ни имени, ни заданий.
 //
 // p.topics, p.days, p.mixes — всегда общий итог, который видит ученик. Рядом — p.cloud:
-//   { code, dev, own, base, paste, at, err, dirty }
+//   { code, acc, dev, own, base, paste, at, err, dirty, home }
+//   acc   — аккаунт (34-accounts.js); home — аккаунт, куда ушёл прогресс, сделанный до подключения (для возврата копий), 0 — неизвестно
 //   own   — всё, что сделано на этом устройстве после подключения (весь счёт, а не прибавка: повторять запрос безопасно)
 //   base  — прогресс до подключения, paste — прогресс из вставленного кода NEG1; уходят, пока сервер не ответит «ok»
 //   at — когда сохранено (мс), err — последняя ошибка, dirty — есть неотправленное
 // Ответ сервера { own, rest } только поднимает итог (mergeProfile — по максимуму), уменьшить его он не может.
 // Срез: { t: {тема: [n, ok, st, m, t]}, d: {номер дня: [n, ok, s, [освоены], [темы]]}, x: [[d, n, ok, уровни + 16 × разделы]], c }
 const CLOUD_URL = 'https://trainer-sync.math-trainers.workers.dev/v1/sync';
+const CLOUD_ACC_URL = CLOUD_URL.replace(/sync$/, 'accounts');
 const CLOUD_APP = 'neg';
 const CLOUD_MAX = 30000; // знаков в запросе (сервер принимает до 32 КБ)
 
@@ -80,34 +82,63 @@ function newDevice() {
 // ---------- подключение ----------
 // Если в профиле уже есть прогресс из чужого кода NEG1 или из прежнего подключения (p.imp), часть его могла уже попасть
 // на сервер. Тогда он уходит как paste: сервер поднимет итог до него, но не удвоит.
-function newCloud(p, code) {
-  const all = sliceOf(p), c = { code, dev: newDevice(), own: emptySlice(), base: null, paste: null, at: 0, err: '', dirty: true };
+function newCloud(p, code, acc) {
+  acc = acc || ACC_OLD;
+  // прежние копии профиля без подключения — из этого же аккаунта, если до сих пор прогресс уходил только в него
+  const home = p.cloud ? (p.cloud.home === acc ? acc : 0) : p.left ? 0 : acc;
+  const all = sliceOf(p), c = { code, acc, home, dev: newDevice(), own: emptySlice(), base: null, paste: null, at: 0, err: '', dirty: true };
   c[p.imp || p.cloud ? 'paste' : 'base'] = all;
   return c;
 }
 function sanitizeCloud(c) {
   if (!c || typeof c !== 'object' || !normCloudCode(c.code) || !/^[a-z0-9]{8,32}$/.test(c.dev)) return null;
+  const acc = c.acc === undefined ? ACC_OLD : c.acc; // до версии 7 аккаунтов не было
+  if (!ACCS.includes(acc)) return null;
   return {
-    code: normCloudCode(c.code), dev: c.dev, own: cleanSlice(c.own), base: c.base ? cleanSlice(c.base) : null, paste: c.paste ? cleanSlice(c.paste) : null,
+    code: normCloudCode(c.code), acc, home: c.home === undefined ? acc : ACCS.includes(c.home) ? c.home : 0, dev: c.dev, own: cleanSlice(c.own), base: c.base ? cleanSlice(c.base) : null, paste: c.paste ? cleanSlice(c.paste) : null,
     at: Number.isFinite(c.at) ? c.at : 0, err: typeof c.err === 'string' ? c.err : '', dirty: !!c.dirty,
   };
 }
-function cloudDrop(p) { delete p.cloud; p.imp = true; }
+// Отключили. Счёт устройства продолжается в p.off: подключат тем же кодом к тому же аккаунту — отправится ровно то, чего на сервере нет.
+// Самого кода в p.off нет, только метка, чтобы узнать его.
+const codeTag = (code) => { let h = 2166136261; for (const x of 'neg' + code) h = Math.imul(h ^ x.charCodeAt(0), 16777619) >>> 0; return h % 65536; };
+function cloudDrop(p) {
+  const c = Object.assign({}, p.cloud, { tag: codeTag(p.cloud.code), err: '', dirty: true });
+  delete c.code; delete p.cloud;
+  p.off = c; p.left = c.acc; p.imp = true;
+}
+function sanitizeOff(o) {
+  const c = o && Number.isInteger(o.tag) ? sanitizeCloud(Object.assign({}, o, { code: 'ABCD2345' })) : null; // код здесь — заглушка для проверки вида
+  if (c) { delete c.code; c.tag = o.tag; }
+  return c;
+}
+// подключение для профиля: прежнее, если вернулись к тому же коду и аккаунту, иначе новое
+const linkTo = (p, code, acc) => (!p.cloud && p.off && p.off.tag === codeTag(code) && p.off.acc === acc
+  ? sanitizeCloud(Object.assign({}, p.off, { code })) : newCloud(p, code, acc));
 // Копию вернули: счёт устройства в ней старее, чем на сервере, и новые ответы потерялись бы. Поэтому — как новое устройство.
-// was — профили до возврата: подключение берём оттуда (копия могла быть сделана раньше него).
+// was — профили до возврата: подключение берём оттуда (копия могла быть сделана раньше него). Но прогресс из копии возвращается
+// только в свой аккаунт: если с тех пор аккаунт сменили, профиль снова подключается к тому, из которого копия.
 function cloudAfterRestore(was) {
+  const used = new Set();
   for (const id of Object.keys(DB.profiles)) {
-    const p = DB.profiles[id], cloud = was[id] ? was[id].cloud : p.cloud;
-    if (p.cloud || (was[id] && was[id].imp)) p.imp = true;
-    if (!cloud) { delete p.cloud; continue; }
+    const p = DB.profiles[id], mine = p.cloud, now = was[id] ? was[id].cloud : mine;
+    if (mine || (was[id] && was[id].imp)) p.imp = true;
+    const acc = mine ? mine.acc : p.left || (now ? now.home : 0); // чей прогресс в копии
+    const code = now && (mine && mine.acc !== now.acc ? mine.code : now.code);
+    delete p.cloud; delete p.off; // счёт устройства в копии старый
+    if (acc) p.left = acc;
+    if (!now) continue;
     p.imp = true;
-    p.cloud = newCloud(p, cloud.code);
+    if (!acc || used.has(code + acc)) continue; // чей — неизвестно или аккаунт уже занят: остаётся на устройстве, подключить можно вручную
+    used.add(code + acc);
+    p.cloud = Object.assign(newCloud(p, code, acc), { home: now.code === code ? now.home : 0 });
+    delete p.left;
   }
 }
 
 // ---------- счёт этого устройства (вызывают recordAnswer и finishMix, когда общий итог уже обновлён) ----------
 function cloudAnswer(p, id, correct, secs, mastered) {
-  const c = p.cloud;
+  const c = p.cloud || p.off;
   if (!c) return;
   const r = p.topics[id], k = dayNum(dayKey());
   const t = c.own.t[id] || (c.own.t[id] = [0, 0, 0, 0, 0]);
@@ -120,10 +151,18 @@ function cloudAnswer(p, id, correct, secs, mastered) {
   if (!d[4].includes(id)) d[4].push(id);
   c.dirty = true;
 }
-function cloudMix(p, mix) { if (p.cloud) { p.cloud.own.x.push(mixRow(mix)); p.cloud.own.x = p.cloud.own.x.slice(-12); p.cloud.dirty = true; } }
+function cloudMix(p, mix) { const c = p.cloud || p.off; if (c) { c.own.x.push(mixRow(mix)); c.own.x = c.own.x.slice(-12); c.dirty = true; } }
+// незаконченный микс — в итог, как по кнопке «Закончить»
+function closeRun(p) {
+  const run = p.run;
+  if (run && run.i > 0) { const x = { d: dayNum(dayKey()), n: run.i, ok: run.ok, k: run.k || [], lv: run.lv }; p.mixes.push(x); p.mixes = p.mixes.slice(-12); cloudMix(p, x); }
+  p.run = null;
+}
 function cloudPaste(p, src) { // в профиль вставили код NEG1
   p.imp = true;
-  if (p.cloud) { p.cloud.paste = maxSlices(p.cloud.paste, sliceOf(src)); p.cloud.dirty = true; }
+  if (!p.cloud && !p.left && src.left) p.left = src.left;
+  const c = p.cloud || p.off;
+  if (c) { c.paste = maxSlices(c.paste, sliceOf(src)); c.dirty = true; }
 }
 
 // ---------- запрос и ответ ----------
@@ -132,6 +171,7 @@ function cloudBody(c) {
   for (let days = 400; ; days -= 20) { // не помещается — без самых старых дней (итоги по темам уходят всегда)
     const cut = (s) => Object.assign({}, s, { d: Object.fromEntries(Object.entries(s.d).filter(([k]) => today - k < days)) });
     const b = { code: c.code, app: CLOUD_APP, device: c.dev, own: cut(c.own) };
+    if (c.acc !== ACC_OLD) b.acc = c.acc; // без поля — «Самостоятельно»: так запрос понимает и прежний сервер
     if (c.base) b.base = cut(c.base);
     if (c.paste) b.paste = cut(c.paste);
     const text = JSON.stringify(b);
@@ -149,18 +189,18 @@ function cloudApply(p, c, sent, res) {
   c.at = Date.now(); c.err = ''; c.dirty = !same || !!c.base || !!c.paste;
 }
 // → { ok, own, rest } или { ok: 0, error }: ошибка сервера или 'net' — нет связи
-async function cloudPost(text, leaving) {
-  const res = await cloudOnce(text, leaving, 10000);
+async function cloudPost(text, leaving, list) {
+  const res = await cloudOnce(text, leaving, 10000, list);
   // запрос иногда зависает в пути — пробуем ещё раз, дольше; повтор безопасен: сервер ничего не удваивает
-  return res.error === 'net' && !leaving && navigator.onLine !== false ? cloudOnce(text, false, 20000) : res;
+  return res.error === 'net' && !leaving && navigator.onLine !== false ? cloudOnce(text, false, 20000, list) : res;
 }
-async function cloudOnce(text, leaving, ms) {
+async function cloudOnce(text, leaving, ms, list) { // list — спросить, какие есть аккаунты
   const ctl = typeof AbortController === 'function' ? new AbortController() : null;
   const tm = setTimeout(() => ctl && ctl.abort(), ms);
   try {
-    const r = await fetch(CLOUD_URL, { method: 'POST', body: text, headers: { 'Content-Type': 'text/plain' }, credentials: 'omit', referrerPolicy: 'origin', cache: 'no-store', keepalive: !!leaving, signal: ctl ? ctl.signal : undefined });
+    const r = await fetch(list ? CLOUD_ACC_URL : CLOUD_URL, { method: 'POST', body: text, headers: { 'Content-Type': 'text/plain' }, credentials: 'omit', referrerPolicy: 'origin', cache: 'no-store', keepalive: !!leaving, signal: ctl ? ctl.signal : undefined });
     const j = await r.json();
-    if (j && j.ok && j.own && j.rest) return j;
+    if (j && j.ok && (list ? j.acc : j.own && j.rest)) return j;
     return { ok: 0, error: j && typeof j.error === 'string' ? j.error : 'busy' };
   } catch (e) { return { ok: 0, error: 'net' }; } finally { clearTimeout(tm); }
 }
@@ -176,16 +216,16 @@ const cloudErr = (e) => CLOUD_ERR[e] || 'Облако сейчас не отве
 const CLOUD_STOP = ['code', 'off', 'devices']; // само не пройдёт: пробуем только при запуске и по кнопке
 
 // ---------- когда отправлять ----------
-const cloudGoing = new Set();  // номера устройств, чьи запросы сейчас идут
+const cloudGoing = new Set();  // подключения (p.cloud), чьи запросы сейчас идут
 let cloudTm = 0, cloudFails = 0;
 let cloudShown = () => {};     // экран обновит 40-ui.js
 async function cloudSync(p, how) { // how: 'force' — по кнопке и при запуске; 'leave' — приложение сворачивают
   const c = p && p.cloud;
-  if (!c || (how !== 'force' && CLOUD_STOP.includes(c.err)) || (cloudGoing.has(c.dev) && how !== 'leave')) return;
-  cloudGoing.add(c.dev);
+  if (!c || (how !== 'force' && CLOUD_STOP.includes(c.err)) || (cloudGoing.has(c) && how !== 'leave')) return;
+  cloudGoing.add(c);
   const sent = cloudMark(c), before = JSON.stringify([p.topics, p.days, p.mixes]);
   const res = await cloudPost(cloudBody(c), how === 'leave');
-  cloudGoing.delete(c.dev);
+  cloudGoing.delete(c);
   if (DB.profiles[p.id] !== p || p.cloud !== c) return; // пока ждали, код сменили или вернули копию
   if (res.ok) { cloudFails = 0; cloudApply(p, c, sent, res); } else { cloudFails++; c.err = res.error; }
   saveDb();
@@ -204,22 +244,86 @@ function cloudStart() {
   window.addEventListener('pagehide', () => cloudAll('leave'));
   window.addEventListener('online', () => { cloudFails = 0; cloudAll('open'); });
 }
-// Подключить профиль к коду. Код сохраняется, только когда сервер его принял. → '' или текст ошибки
-async function cloudLink(p, text) {
+// ---------- аккаунты ----------
+// Какие аккаунты есть на коде → { ok: 1, list: { 1: null | {n, ok, day}, 2, 3 } }; list: null — сервер ещё без аккаунтов
+// (всё, что ему пришлют, он молча запишет в 3, поэтому 1 и 2 тогда не предлагаем); { ok: 0, error }
+async function cloudAccounts(code) {
+  const j = await cloudPost(JSON.stringify({ code, app: CLOUD_APP }), false, true);
+  if (!j.ok) return j.error === 'path' ? { ok: 1, list: null } : j;
+  const list = {}, int = (v) => (Number.isFinite(v) && v > 0 ? Math.floor(v) : 0);
+  for (const a of ACCS) { const r = j.acc[a]; list[a] = r && int(r.n) ? { n: int(r.n), ok: Math.min(int(r.ok), int(r.n)), day: Number.isInteger(r.day) && r.day >= 0 ? r.day : null } : null; }
+  return { ok: 1, list };
+}
+const hasWork = (p) => Object.values(p.topics).some((r) => r.n > 0) || p.mixes.length > 0;
+const cloudTwin = (code, acc, but) => Object.values(DB.profiles).find((x) => x !== but && x.cloud && x.cloud.code === code && x.cloud.acc === acc);
+// Что будет, если подключить профиль к аккаунту acc кода code:
+//   taken — он уже открыт в другом профиле; same — и так подключён; join — прогресс профиля добавится в аккаунт;
+//   move — смена аккаунта: прежний прогресс остаётся в облаке, на устройстве появляется прогресс нового, ничего не складывается;
+//   apart — отключённый профиль с прогрессом другого аккаунта: не смешиваем, acc можно открыть только отдельным профилем
+function cloudPlan(p, code, acc) {
+  if (cloudTwin(code, acc, p)) return 'taken';
+  if (p.cloud) return p.cloud.acc !== acc ? 'move' : p.cloud.code === code ? 'same' : 'join';
+  return p.left && p.left !== acc && hasWork(p) ? 'apart' : 'join';
+}
+// Прочитать аккаунт, ничего в него не записывая
+const cloudRead = (c) => cloudPost(cloudBody(Object.assign({}, c, { own: emptySlice(), base: null, paste: null })));
+const linkErr = (e) => (e === 'net' ? 'Нет связи с облаком. Код не сохранён — попробуйте, когда будет интернет.' : CLOUD_ERR[e] || 'Облако сейчас не отвечает. Попробуйте позже.');
+const CODE_BAD = 'В личном коде 8 букв и цифр, например ABCD-2345. Букв O, I, L и цифр 0, 1 в нём не бывает.';
+const isProgressCode = (text) => /NEG1\./i.test(text);
+const LINK_FAIL = 'Не получилось подключить. Попробуйте ещё раз.';
+
+// Подключить профиль к аккаунту кода. Код сохраняется, только когда сервер его принял. → '' или текст ошибки
+async function cloudLink(p, text, acc) {
   const code = normCloudCode(text);
-  if (!code) return 'В личном коде 8 букв и цифр, например ABCD-2345. Букв O, I, L и цифр 0, 1 в нём не бывает.';
-  const twin = Object.values(DB.profiles).find((x) => x !== p && x.cloud && x.cloud.code === code);
-  if (twin) return 'Этот код уже у ученика «' + twin.name + '» на этом устройстве. У каждого ученика свой код.';
-  if (p.cloud && p.cloud.code === code) { await cloudSync(p, 'force'); return p.cloud && p.cloud.err ? cloudErr(p.cloud.err) : ''; }
-  const c = newCloud(p, code), sent = cloudMark(c), was = JSON.stringify(sliceOf(p));
-  const res = await cloudPost(cloudBody(c));
-  if (DB.profiles[p.id] !== p) return 'Не получилось подключить. Попробуйте ещё раз.';
-  if (!res.ok) return res.error === 'net' ? 'Нет связи с облаком. Код не сохранён — попробуйте, когда будет интернет.' : CLOUD_ERR[res.error] || 'Облако сейчас не отвечает. Попробуйте позже.';
+  if (!code) return isProgressCode(text) ? ENTRY_T.isProgress : CODE_BAD;
+  acc = acc || ACC_OLD;
+  const plan = cloudPlan(p, code, acc), was = p.cloud;
+  if (plan === 'taken') return ACC_T.errTaken(cloudTwin(code, acc, p).name, acc);
+  if (plan === 'apart') return ACC_T.apart(p.name, p.left, acc);
+  if (plan === 'same') { await cloudSync(p, 'force'); return p.cloud && p.cloud.err ? cloudErr(p.cloud.err) : ''; }
+  if (plan === 'move') return cloudMove(p, code, acc);
+  // Сначала только чтение. Прогресс уходит, когда выбор уже записан на устройстве: оборвалась связь — отправится в тот же аккаунт,
+  // а не останется там навсегда, пока ученик выбирает другой.
+  const res = await cloudRead(newCloud(p, code, acc));
+  if (!res.ok) return linkErr(res.error);
+  if (DB.profiles[p.id] !== p || p.cloud !== was || cloudTwin(code, acc, p)) return LINK_FAIL;
   backup('перед подключением облака');
-  const now = sliceOf(p);
+  const c = linkTo(p, code, acc); // сейчас, а не до запроса: пока ждали, ученик мог ответить ещё
+  p.cloud = c; delete p.left; delete p.off;
+  if (hasWork(p)) { saveDb(); await cloudSync(p, 'force'); } else { c.base = c.paste = null; cloudApply(p, c, cloudMark(c), res); saveDb(); }
+  return '';
+}
+// Сменить аккаунт. Прежний прогресс уходит с экрана, только когда сервер подтвердил, что он сохранён целиком.
+async function cloudMove(p, code, acc) {
+  const was = p.cloud, old = was.acc;
+  for (let i = 0; cloudGoing.has(was) && i < 350; i++) await new Promise((r) => setTimeout(r, 100));
+  await cloudSync(p, 'force');
+  const saved = () => p.cloud === was && !was.dirty && !was.err && !was.base && !was.paste;
+  if (!saved()) return CLOUD_STOP.includes(was.err) ? CLOUD_ERR[was.err] : ACC_T.errUnsaved(old);
+  // Номер устройства прежний: счёт у каждого аккаунта на сервере свой, а вернёмся — продолжится тот же, без новых устройств
+  const c = Object.assign(newCloud(p, code, acc), { dev: was.dev, base: null, paste: null, dirty: false, home: was.code === code ? was.home : 0 });
+  const res = await cloudRead(c);
+  if (!res.ok) return res.error === 'net' ? ACC_T.errNet : CLOUD_ERR[res.error] || ACC_T.errBusy;
+  if (p.run && DB.profiles[p.id] === p && p.cloud === was) { closeRun(p); saveDb(); if (was.dirty) await cloudSync(p, 'force'); } // микс остаётся в прежнем аккаунте
+  if (DB.profiles[p.id] !== p || !saved() || cloudTwin(code, acc, p)) return ACC_T.errUnsaved(old);
+  backup('перед сменой аккаунта');
+  p.topics = {}; p.days = {}; p.mixes = []; p.run = null; p.created = dayNum(dayKey());
+  delete p.imp; delete p.left; delete p.off;
   p.cloud = c;
-  cloudApply(p, c, sent, res);
-  if (JSON.stringify(now) !== was) { c.paste = now; c.dirty = true; cloudLater(); } // ответы, данные, пока шёл запрос
+  cloudApply(p, c, cloudMark(c), res);
   saveDb();
   return '';
+}
+// Открыть аккаунт отдельным профилем → { p } или { err }
+async function cloudOpen(name, code, acc) {
+  if (cloudTwin(code, acc)) return { err: ACC_T.errTaken(cloudTwin(code, acc).name, acc) };
+  const p = newProfile(name), c = newCloud(p, code, acc);
+  c.base = null; c.dirty = false;
+  const res = await cloudRead(c);
+  if (!res.ok) return { err: res.error === 'net' ? ACC_T.errNet : CLOUD_ERR[res.error] || ACC_T.errBusy };
+  if (cloudTwin(code, acc)) return { err: ACC_T.errTaken(cloudTwin(code, acc).name, acc) };
+  p.cloud = c;
+  cloudApply(p, c, cloudMark(c), res);
+  DB.profiles[p.id] = p; saveDb();
+  return { p };
 }

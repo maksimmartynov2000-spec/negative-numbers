@@ -96,7 +96,7 @@ async function updManual() {
 // Окно «Ученик» само по себе и задание без ответа не мешают: они возвращаются на место (appScreen).
 window.appBusy = () => {
   const s = UI.sheet;
-  return !splashGone || saveFail || !!UI.sharing || UI.linking || (!!s && !meSheetIdle());
+  return !splashGone || saveFail || !!UI.sharing || UI.linking || entryWait || (!!s && !meSheetIdle());
 };
 // Свой экран: вкладка, тема, то же самое задание (с ответом или без), итог микса, окно «Ученик».
 // restore получает то, что сохранила прежняя версия: незнакомое пропускаем.
