@@ -194,6 +194,7 @@ function boot() {
   const p = me();
   if (p && p.run) UI.tab = 'mix';
   show();
+  window.addEventListener('resize', fitTask); // телефон повернули
   document.addEventListener('visibilitychange', dayTurn);
   window.addEventListener('pageshow', dayTurn);
   setInterval(dayTurn, 30000); // полночь, пока приложение на экране

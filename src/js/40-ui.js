@@ -72,8 +72,22 @@ function show() {
   else if (UI.view === 'topic' || UI.view === 'mixrun') app.innerHTML = viewTrain();
   else if (UI.view === 'mixres') app.innerHTML = viewMixRes();
   else app.innerHTML = UI.tab === 'mix' ? viewMix() : viewProg();
-  fitOptions();
+  fitTask();
 }
+// Длинное условие видно целиком: шрифт меньше ровно настолько, чтобы пример вошёл в строку, но не мельче 21 px;
+// не вошёл и так (узкий телефон) — перенос на вторую строку. Раньше хвост примера уходил за край карточки.
+const MX_MIN = 21;
+function fitExpr() {
+  const box = $('.qcard .mxwrap'), m = box && box.firstElementChild;
+  if (!m) return;
+  m.style.fontSize = ''; m.classList.remove('two');
+  if (box.scrollWidth <= box.clientWidth) return;
+  const full = parseFloat(getComputedStyle(m).fontSize);
+  let px = Math.min(full - 1, Math.ceil(full * box.clientWidth / box.scrollWidth));
+  for (; px >= MX_MIN; px--) { m.style.fontSize = px + 'px'; if (box.scrollWidth <= box.clientWidth) return; }
+  m.style.fontSize = MX_MIN + 'px'; m.classList.add('two');
+}
+const fitTask = () => { fitExpr(); fitOptions(); };
 // варианты ответа в две (три) колонки, но если хоть один не помещается — в одну (две)
 function fitOptions() {
   const box = $('.opts');

@@ -1,4 +1,4 @@
-/* ===================== Fractions — тихая тетрадь: тёплая бумага, тёмно-синий, янтарь (как «Brevet» и «Marta · Maths») ===================== */
+/* ===================== Negative Numbers — тихая тетрадь: тёплая бумага, тёмно-синий, янтарь (как «Brevet» и «Marta · Maths») ===================== */
 :root{
   --paper:#F5F3EE; --card:#FFFFFF; --ink:#1C2330; --muted:#5A6272; --faint:#7B8290;
   --accent:#1F3558; --accent-ink:#27457A; --accent-soft:#E9EEF6;
@@ -146,6 +146,7 @@ sup{font-size:.62em;line-height:0;vertical-align:.75em;margin-left:.03em}
 .qx2{font-size:21px;color:var(--ink);text-align:center}
 .mxwrap{max-width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch;padding:2px 4px}
 .mxwrap .mx{white-space:nowrap}
+.mxwrap .mx.two{white-space:normal;text-wrap:balance}
 .opts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .opts.wide{grid-template-columns:minmax(0,1fr)}
 @media (min-width:700px){.opts{grid-template-columns:repeat(3,minmax(0,1fr))}.opts.wide{grid-template-columns:repeat(2,minmax(0,1fr))}}
@@ -173,7 +174,8 @@ sup{font-size:.62em;line-height:0;vertical-align:.75em;margin-left:.03em}
   .qcard{padding:32px 24px;gap:16px}
   .qcard .qtext{font-size:23px}
   .qcard .mx{font-size:42px}
-  .qcard .qx2{font-size:19px}
+  .qcard .qx2{font-size:30px}
+  .qcard .story{font-size:26px}
   .opts{gap:14px}
   .opt{min-height:104px;font-size:27px}
   .opts.wide .opt{font-size:25px}
@@ -190,6 +192,9 @@ sup{font-size:.62em;line-height:0;vertical-align:.75em;margin-left:.03em}
   .tq,.ta{gap:8px}
   .qcard{padding:14px 12px;gap:8px}
   .opts,.opts.wide{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  .opts.wide .opt{font-size:19px;line-height:1.25}
+  html.train main:has(.opts.wide){grid-template-columns:minmax(0,1fr) minmax(0,2.2fr)} /* варианты — длинные выражения: им места больше */
+  .story{font-size:19px;line-height:1.35}
   .opt{min-height:54px;padding:1px 8px 1px 24px;font-size:19px}
   .opt .k{left:8px;top:5px}
   .ta .fb{padding:7px 12px;font-size:15px;line-height:1.35}
