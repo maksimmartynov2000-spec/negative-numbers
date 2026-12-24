@@ -281,12 +281,15 @@ function viewMixRes() {
 function openSheet(kind, data) {
   UI.sheet = { kind, data: data || {} };
   $('#veil').hidden = false;
+  const root = document.documentElement;
+  if (!root.classList.contains('lock')) root.style.setProperty('--sbw', window.innerWidth - root.clientWidth + 'px');
+  root.classList.add('lock');
   const el = $('#sheet');
   el.hidden = false;
   el.innerHTML = sheetHtml();
   el.scrollTop = 0;
 }
-function closeSheet() { UI.sheet = null; $('#veil').hidden = true; $('#sheet').hidden = true; $('#sheet').innerHTML = ''; }
+function closeSheet() { UI.sheet = null; document.documentElement.classList.remove('lock'); $('#veil').hidden = true; $('#sheet').hidden = true; $('#sheet').innerHTML = ''; }
 function refreshSheet() { if (UI.sheet) $('#sheet').innerHTML = sheetHtml(); }
 const sheetHead = (title) => '<div class="sh-head"><h2>' + title + '</h2><button type="button" class="sh-x" data-act="close" aria-label="Закрыть">✕</button></div>';
 function sheetHtml() {
