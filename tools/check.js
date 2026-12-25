@@ -1528,7 +1528,10 @@ section('v9: тексты как в версии 8', async (T, browser, ok) => {
   // номер версии другой; в «Настройках» без ученика теперь нет «Дополнительно» — так в общем файле 46-settings.js
   const norm = (s) => s.replace(/NEG1\.[\w-]{20,}/g, 'КОД').replace(/Версия \d+/g, 'ВЕРСИЯ');
   a['настройки: без профиля'] = a['настройки: без профиля'].replace(/Дополнительно.*?(?=Версия)/, '');
-  const diff = Object.keys(a).filter((k) => norm(a[k]) !== norm(b[k] || ''));
+  // «Разница температур»: в версии 9 тёплый город — от 20 °C, числа другие. На экранах, где она показана, сравниваем без чисел
+  const warm = Object.keys(a).filter((k) => /At midday the temperature/.test(a[k])), same = (k) => { const x = norm(a[k]), y = norm(b[k] || ''), z = (s) => s.replace(/−?\d+/g, '#'); return x === y || (warm.includes(k) && z(x) === z(y)); };
+  ok(warm.length < Object.keys(a).length / 4, `экранов, где числа не сравниваются: ${warm.length}`);
+  const diff = Object.keys(a).filter((k) => !same(k));
   ok(Object.keys(a).length > 130, `экранов и окон для сравнения: ${Object.keys(a).length}`);
   ok(!diff.length, 'русский интерфейс и задания English (UK): каждая буква на всех экранах, в окнах и в отчёте — как в версии 8' + (diff.length ? ' — ' + diff.length + ': ' + diff.slice(0, 6).map((k) => `${k}\n      было  ${norm(a[k]).slice(0, 700)}\n      стало ${norm(b[k] || '').slice(0, 700)}`).join('\n') : ''));
   ok(!now.errs.length && !was.errs.length, 'без ошибок JS ' + now.errs.join('; ') + was.errs.join('; '));

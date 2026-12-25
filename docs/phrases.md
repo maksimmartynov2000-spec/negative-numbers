@@ -85,32 +85,32 @@
 ### Разница
 
 - **Русский**
-  - В полдень в Осло −15 °C, а в Дубае 34 °C. На сколько градусов в Дубае теплее, чем в Осло? → **49 °C**
-  - В полдень в Хельсинки −9 °C, а на Бали 7 °C. На сколько градусов на Бали теплее, чем в Хельсинки? → **16 °C**
+  - В полдень в Осло −15 °C, а в Дубае 35 °C. На сколько градусов в Дубае теплее, чем в Осло? → **50 °C**
+  - В полдень в Хельсинки −9 °C, а на Бали 21 °C. На сколько градусов на Бали теплее, чем в Хельсинки? → **30 °C**
 
 - **English (UK)**
-  - At midday the temperature in Oslo is −15 °C and in Dubai it is 34 °C. What is the difference between the two temperatures? → **49 °C**
-  - At midday the temperature in Helsinki is −9 °C and in Bali it is 7 °C. What is the difference between the two temperatures? → **16 °C**
+  - At midday the temperature in Oslo is −15 °C and in Dubai it is 35 °C. What is the difference between the two temperatures? → **50 °C**
+  - At midday the temperature in Helsinki is −9 °C and in Bali it is 21 °C. What is the difference between the two temperatures? → **30 °C**
 
 - **English (US)**
-  - At noon, the temperature in Fairbanks is −15°F, and in Chicago it is 34°F. How many degrees warmer is it in Chicago than in Fairbanks? → **49°F**
-  - At noon, the temperature in Yellowknife is −9°F, and in New York it is 7°F. How many degrees warmer is it in New York than in Yellowknife? → **16°F**
+  - At noon, the temperature in Fairbanks is −15°F, and in Chicago it is 35°F. How many degrees warmer is it in Chicago than in Fairbanks? → **50°F**
+  - At noon, the temperature in Yellowknife is −9°F, and in New York it is 21°F. How many degrees warmer is it in New York than in Yellowknife? → **30°F**
 
 - **Deutsch**
-  - Mittags sind es in Oslo −15 °C und in Dubai 34 °C. Um wie viel Grad ist es in Dubai wärmer als in Oslo? → **49 °C**
-  - Mittags sind es in Helsinki −9 °C und auf Bali 7 °C. Um wie viel Grad ist es auf Bali wärmer als in Helsinki? → **16 °C**
+  - Mittags sind es in Oslo −15 °C und in Dubai 35 °C. Um wie viel Grad ist es in Dubai wärmer als in Oslo? → **50 °C**
+  - Mittags sind es in Helsinki −9 °C und auf Bali 21 °C. Um wie viel Grad ist es auf Bali wärmer als in Helsinki? → **30 °C**
 
 - **Français**
-  - À midi, il fait −15 °C à Oslo et 34 °C à Dubaï. De combien de degrés fait-il plus chaud à Dubaï qu’à Oslo ? → **49 °C**
-  - À midi, il fait −9 °C à Helsinki et 7 °C à Bali. De combien de degrés fait-il plus chaud à Bali qu’à Helsinki ? → **16 °C**
+  - À midi, il fait −15 °C à Oslo et 35 °C à Dubaï. De combien de degrés fait-il plus chaud à Dubaï qu’à Oslo ? → **50 °C**
+  - À midi, il fait −9 °C à Helsinki et 21 °C à Bali. De combien de degrés fait-il plus chaud à Bali qu’à Helsinki ? → **30 °C**
 
 - **Español**
-  - Al mediodía hay −15 °C en Oslo y 34 °C en Dubái. ¿Cuántos grados más hay en Dubái que en Oslo? → **49 °C**
-  - Al mediodía hay −9 °C en Helsinki y 7 °C en Bali. ¿Cuántos grados más hay en Bali que en Helsinki? → **16 °C**
+  - Al mediodía hay −15 °C en Oslo y 35 °C en Dubái. ¿Cuántos grados más hay en Dubái que en Oslo? → **50 °C**
+  - Al mediodía hay −9 °C en Helsinki y 21 °C en Bali. ¿Cuántos grados más hay en Bali que en Helsinki? → **30 °C**
 
 - **中文**
-  - 中午，奥斯陆的气温是 −15 °C，迪拜的气温是 34 °C。迪拜的气温比奥斯陆高多少？ → **49 °C**
-  - 中午，赫尔辛基的气温是 −9 °C，巴厘岛的气温是 7 °C。巴厘岛的气温比赫尔辛基高多少？ → **16 °C**
+  - 中午，奥斯陆的气温是 −15 °C，迪拜的气温是 35 °C。迪拜的气温比奥斯陆高多少？ → **50 °C**
+  - 中午，赫尔辛基的气温是 −9 °C，巴厘岛的气温是 21 °C。巴厘岛的气温比赫尔辛基高多少？ → **30 °C**
 
 ### Водолаз вверх
 

@@ -370,7 +370,7 @@ function genWord() {
     node = B('-', N(a), N(f)); unit = deg; cands = [a + f, f - a, -a - f];
   } else if (form === 'diff') {
     const city = pick([['Oslo', 'Dubai'], ['Moscow', 'Singapore'], ['Toronto', 'Sydney'], ['Helsinki', 'Bali']]);
-    const a = ri(2, 25), b = ri(5, 35);
+    const a = ri(2, 25), b = ri(20, 35); // тёплый город — тёплый; для °F (English (US)) эти числа тоже подходят
     story = 'At midday the temperature in ' + city[0] + ' is ' + MINUS + a + deg + ' and in ' + city[1] + ' it is ' + b + deg + '. What is the difference between the two temperatures?';
     node = B('-', N(b), N(-a)); unit = deg; cands = [b - a, a - b, -a - b];
   } else if (form === 'diver') {
