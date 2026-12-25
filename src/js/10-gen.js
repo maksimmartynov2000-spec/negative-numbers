@@ -1,7 +1,7 @@
 // ===================== Генераторы заданий =====================
 // Тема — тип задания одного уровня и одного раздела (kind: 'a' — сложение и вычитание, 'm' — умножение и деление,
 // 'o' — порядок действий и подстановка, 'w' — задачи). Генератор возвращает задание:
-//   { q: формулировка (по-английски), x: выражение (html), x2: строка под выражением, story: текст задачи,
+//   { q: формулировка (внутри — всегда по-английски, на язык заданий её переводит показ: 34-lang.js), x: выражение (html), x2: строка под выражением, story: текст задачи,
 //     opts: [6 вариантов {h, ok}], chk: данные для независимой проверки в tests/gen.js }
 // Решения владельца (11.12.2026): только целые числа, по модулю не больше 100 (и в условии, и в ответе);
 // запись как в британских учебниках; неверные варианты — типичные ошибки, потом правдоподобные соседние числа.
@@ -333,15 +333,15 @@ function genSubst() {
     const form = pick(['cx+d', 'cx-d', 'd-cx', 'x2+d', 'x2-cx', 'cx2', 'x-y', 'xy', 'cx+y']);
     let node, vals = { x };
     switch (form) {
-      case 'cx+d': node = B('+', T(c, 'x'), N(d)); break;
-      case 'cx-d': node = B('-', T(c, 'x'), N(d)); break;
-      case 'd-cx': node = B('-', N(d), T(c, 'x')); break;
-      case 'x2+d': node = B('+', T(1, 'x2'), N(d)); break;
-      case 'x2-cx': node = B('-', T(1, 'x2'), T(c, 'x')); break;
-      case 'cx2': node = T(c, 'x2'); break;
-      case 'x-y': node = B('-', T(1, 'x'), T(1, 'y')); vals = { x, y }; break;
-      case 'xy': node = B('+', T(1, 'xy'), N(d)); vals = { x, y }; break;
-      default: node = B('+', T(c, 'x'), T(ri(2, 4), 'y')); vals = { x, y }; break;
+      case 'cx+d': node = B('+', Tm(c, 'x'), N(d)); break;
+      case 'cx-d': node = B('-', Tm(c, 'x'), N(d)); break;
+      case 'd-cx': node = B('-', N(d), Tm(c, 'x')); break;
+      case 'x2+d': node = B('+', Tm(1, 'x2'), N(d)); break;
+      case 'x2-cx': node = B('-', Tm(1, 'x2'), Tm(c, 'x')); break;
+      case 'cx2': node = Tm(c, 'x2'); break;
+      case 'x-y': node = B('-', Tm(1, 'x'), Tm(1, 'y')); vals = { x, y }; break;
+      case 'xy': node = B('+', Tm(1, 'xy'), N(d)); vals = { x, y }; break;
+      default: node = B('+', Tm(c, 'x'), Tm(ri(2, 4), 'y')); vals = { x, y }; break;
     }
     const v = ev(node, '', vals);
     if (!okNum(v)) continue;
@@ -353,6 +353,8 @@ function genSubst() {
 }
 
 // ---------- 15. Задачи: температура, уровень моря, лифт, очки ----------
+// Текст внутри приложения — всегда этот, английский: так он лежит в хранилище. На другие языки его переводит taskStory
+// (34-lang.js): узнаёт задачу по образцу и берёт числа. Поменяли здесь букву — поменять st… в словаре en-GB (следит tests/lang.js).
 // e — та же задача выражением (по нему тест проверяет ответ), все числа задачи есть в тексте
 function genWord() {
   const form = pick(['rise', 'fall', 'diff', 'diver', 'lift', 'hourly', 'quiz', 'bird']);
@@ -368,7 +370,7 @@ function genWord() {
     node = B('-', N(a), N(f)); unit = deg; cands = [a + f, f - a, -a - f];
   } else if (form === 'diff') {
     const city = pick([['Oslo', 'Dubai'], ['Moscow', 'Singapore'], ['Toronto', 'Sydney'], ['Helsinki', 'Bali']]);
-    const a = ri(2, 25), b = ri(5, 35);
+    const a = ri(2, 25), b = ri(20, 35); // тёплый город — тёплый; для °F (English (US)) эти числа тоже подходят
     story = 'At midday the temperature in ' + city[0] + ' is ' + MINUS + a + deg + ' and in ' + city[1] + ' it is ' + b + deg + '. What is the difference between the two temperatures?';
     node = B('-', N(b), N(-a)); unit = deg; cands = [b - a, a - b, -a - b];
   } else if (form === 'diver') {
@@ -400,35 +402,26 @@ function genWord() {
 
 // ---------- темы ----------
 // id — постоянный номер (по нему в коде прогресса узнаётся тема): только дописывать, не менять.
-const LEVELS = [
-  { lv: 1, name: 'Уровень 1 · Два числа', sub: 'Сложение, вычитание, умножение и деление двух чисел' },
-  { lv: 2, name: 'Уровень 2 · Цепочки', sub: 'Сложение и вычитание нескольких чисел, знак ответа' },
-  { lv: 3, name: 'Уровень 3 · Умножение и степени', sub: 'Несколько множителей, деление, степени, знак ответа' },
-  { lv: 4, name: 'Уровень 4 · Всё вместе', sub: 'Порядок действий, скобки, подстановка, задачи' },
-];
-const KINDS = [
-  { k: 'a', name: 'Сложение и вычитание', en: 'Add and subtract' },
-  { k: 'm', name: 'Умножение, деление, степени', en: 'Multiply and divide' },
-  { k: 'o', name: 'Порядок действий и подстановка', en: 'Order of operations' },
-  { k: 'w', name: 'Задачи', en: 'Word problems' },
-];
+// Названия и пояснения — в словаре (05-words.js): lv1 и ls1 — уровень, ka — раздел, t1 и d1 — тема.
+const LEVELS = [{ lv: 1 }, { lv: 2 }, { lv: 3 }, { lv: 4 }];
+const KINDS = [{ k: 'a' }, { k: 'm' }, { k: 'o' }, { k: 'w' }];
 const KIND_IDS = KINDS.map((K) => K.k);
 const TOPICS = [
-  { id: 1, lv: 1, k: 'a', t: 'Сложение и вычитание', d: '−7 + 12, 3 − 8, −5 − 9', g: genAdd1 },
-  { id: 2, lv: 1, k: 'a', t: 'Плюс и минус отрицательного', d: 'Две скобки: 6 − (−4), (−4) + (−7)', g: genAdd2 },
-  { id: 3, lv: 1, k: 'm', t: 'Умножение', d: 'Два числа: −4 × 3, (−7) × (−3)', g: genMul1 },
-  { id: 4, lv: 1, k: 'm', t: 'Деление', d: 'Два числа: −24 ÷ 6, (−36) ÷ (−9)', g: genDiv1 },
-  { id: 5, lv: 2, k: 'a', t: 'Несколько чисел', d: 'Цепочка сложений и вычитаний без скобок', g: genChain1 },
-  { id: 6, lv: 2, k: 'a', t: 'Несколько чисел со скобками', d: 'Плюс и минус отрицательных в одной цепочке', g: genChain2 },
-  { id: 7, lv: 2, k: 'a', t: 'Знак суммы', d: 'Не считая: какой ответ отрицательный', g: genSign1 },
-  { id: 8, lv: 3, k: 'm', t: 'Несколько множителей', d: 'Сколько минусов — такой и знак', g: genMul2 },
-  { id: 9, lv: 3, k: 'm', t: 'Умножение и деление', d: 'Слева направо, со знаками', g: genMulDiv },
-  { id: 10, lv: 3, k: 'm', t: 'Степени', d: '(−3)² и −3², куб отрицательного', g: genPow },
-  { id: 11, lv: 3, k: 'm', t: 'Знак произведения', d: 'Не считая: какой ответ отрицательный', g: genSign2 },
-  { id: 12, lv: 4, k: 'o', t: 'Порядок действий', d: 'Сначала умножение и деление', g: genOrder },
-  { id: 13, lv: 4, k: 'o', t: 'Скобки', d: 'Сначала действие в скобках', g: genBrackets },
-  { id: 14, lv: 4, k: 'o', t: 'Подстановка', d: 'Значение выражения при x < 0', g: genSubst },
-  { id: 15, lv: 4, k: 'w', t: 'Задачи', d: 'Температура, уровень моря, лифт, очки', g: genWord },
+  { id: 1, lv: 1, k: 'a', g: genAdd1 },
+  { id: 2, lv: 1, k: 'a', g: genAdd2 },
+  { id: 3, lv: 1, k: 'm', g: genMul1 },
+  { id: 4, lv: 1, k: 'm', g: genDiv1 },
+  { id: 5, lv: 2, k: 'a', g: genChain1 },
+  { id: 6, lv: 2, k: 'a', g: genChain2 },
+  { id: 7, lv: 2, k: 'a', g: genSign1 },
+  { id: 8, lv: 3, k: 'm', g: genMul2 },
+  { id: 9, lv: 3, k: 'm', g: genMulDiv },
+  { id: 10, lv: 3, k: 'm', g: genPow },
+  { id: 11, lv: 3, k: 'm', g: genSign2 },
+  { id: 12, lv: 4, k: 'o', g: genOrder },
+  { id: 13, lv: 4, k: 'o', g: genBrackets },
+  { id: 14, lv: 4, k: 'o', g: genSubst },
+  { id: 15, lv: 4, k: 'w', g: genWord },
 ];
 const TOPIC = {}; TOPICS.forEach((t) => { TOPIC[t.id] = t; });
 

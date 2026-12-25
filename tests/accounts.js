@@ -4,7 +4,7 @@ const { webcrypto } = require('crypto');
 const { load } = require('./load');
 const { fakeSync } = require('./fake-sync');
 const NAMES = ['newProfile', 'recordAnswer', 'mergeProfile', 'packProfile', 'unpackCode', 'totals', 'loadDb', 'saveDb', 'backup', 'store', 'closeRun', 'dayNum', 'dayKey',
-  'cloudAccounts', 'cloudPlan', 'cloudLink', 'cloudOpen', 'cloudSync', 'cloudDrop', 'cloudPaste', 'cloudAfterRestore', 'cloudTwin', 'accOf', 'ACC_NAMES'];
+  'cloudAccounts', 'cloudPlan', 'cloudLink', 'cloudOpen', 'cloudSync', 'cloudDrop', 'cloudPaste', 'cloudAfterRestore', 'cloudTwin', 'accOf'];
 let fails = 0;
 const ok = (c, what) => { if (!c || process.argv.includes('-v')) console.log((c ? '  ✓ ' : '  ✗ ') + what); if (!c) fails++; return c; };
 let seed = 11; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
@@ -13,7 +13,7 @@ const CODE = 'ABCD2345', CODE2 = 'EFGH6789';
 
 // устройство: своё хранилище, своя связь. net: 'ok' | 'no' — не дошло | 'lost' — дошло, но ответ потерялся
 function device(S, saved) {
-  const mem = new Map(Object.entries(saved || {}).map(([k, v]) => ['neg:' + k, JSON.stringify(v)]));
+  const mem = new Map(Object.entries({ setup: 'done', langUi: 'ru', langTask: 'en-GB', ...saved }).map(([k, v]) => ['neg:' + k, JSON.stringify(v)]));
   const D = { net: () => 'ok', sent: [], mid: null };
   const fetch = async (url, o) => {
     const how = D.net(); D.sent.push({ url, how, text: o.body });

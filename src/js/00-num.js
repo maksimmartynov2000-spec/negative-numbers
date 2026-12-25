@@ -12,7 +12,7 @@ const B = (op, a, b) => ({ k: 'b', op, a, b }); // op: '+', '-', '*', '/'
 const Par = (a) => ({ k: 'par', a }); // скобки: −2 × (5 − 8)
 const Pow = (v, e) => ({ k: 'pow', v, e }); // (−3)², 4³
 const NegPow = (v, e) => ({ k: 'negpow', v, e }); // −3² = −(3²); v > 0
-const T = (c, vars) => ({ k: 't', c, vars }); // одночлен для подстановки: 2x, −3y, x², xy
+const Tm = (c, vars) => ({ k: 't', c, vars }); // одночлен для подстановки: 2x, −3y, x², xy
 
 const OPH = { '+': '+', '-': MINUS, '*': '×', '/': '÷' };
 const SUP = { 2: '²', 3: '³' };
