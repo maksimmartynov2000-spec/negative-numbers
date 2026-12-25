@@ -124,7 +124,7 @@ for (const t of G.TOPICS) {
     verify(task, `тема ${t.id}`, t);
     if (i < 4) examples.push(`${t.id}. ${task.story || task.q} ${G.plain(task.x || '')} ${G.plain(task.x2 || '')} → ${task.opts.map((x) => (x.ok ? '[' : '') + G.plain(x.h) + (x.ok ? ']' : '')).join(' ; ')}`);
   }
-  console.log(`  тема ${String(t.id).padStart(2)} ${t.t}: ${total - n0} заданий`);
+  console.log(`  тема ${String(t.id).padStart(2)} ${G.L10N.dict.ru['t' + t.id]}: ${total - n0} заданий`);
 }
 // решения от 24.12.2026: считаем по записи, которую видит ученик, — по 4000 заданий темы
 const val = (o) => optNum(o.h).v;

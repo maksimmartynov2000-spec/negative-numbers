@@ -1,7 +1,7 @@
 // ===================== Экраны =====================
 // Два раздела: «Программа» (сегодня, темы по уровням → тренировка) и «Микс» (настройка → N заданий → итог).
-// Интерфейс по-русски, формулировки заданий — по-английски (Work out, Find the value of, задачи).
-// Кнопка «Ученик» в шапке — имя, отправить и вставить код, ученики, тема, копии.
+// Все фразы — в словарях (04-words-shared.js, 05-words.js): U — на языке интерфейса, T, taskQ, taskX, taskStory, taskOpt — на языке заданий (34-lang.js).
+// Кнопки в шапке: «Настройки» (46-settings.js) есть на всех экранах; «Ученик» (44-me.js) — на главном. Вход — 41-entry.js.
 const $ = (s, r) => (r || document).querySelector(s);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const UI = { tab: 'prog', view: null, topic: null, task: null, answered: null, shownAt: 0, recent: [], sheet: null, mixRes: null, sharing: false, linking: false, sample: {} };
@@ -19,31 +19,32 @@ function toast(text, ms) {
   clearTimeout(toastTm);
   toastTm = setTimeout(() => { el.hidden = true; }, ms || 2600);
 }
-const plural = (n, a, b, c) => { const m10 = n % 10, m100 = n % 100; return m10 === 1 && m100 !== 11 ? a : m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14) ? b : c; };
-const tasksWord = (n) => n + ' ' + plural(n, 'задание', 'задания', 'заданий');
+const tasksWord = (n) => U('tasksN', { n });
 const pct = (a, b) => (b ? Math.round((a / b) * 100) : 0);
 const MONTHS = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'];
-const dayText = (k) => { const [, m, d] = k.split('-').map(Number); return d + ' ' + MONTHS[m - 1]; };
+const dayRu = (k) => { const [, m, d] = k.split('-').map(Number); return d + ' ' + MONTHS[m - 1]; }; // для отчёта
+const dayText = (k) => { const [y, m, d] = k.split('-').map(Number); return LANG.ui === 'ru' ? dayRu(k) : dateText(new Date(y, m - 1, d), { day: 'numeric', month: 'long' }); };
 
 const optsFor = (p, k) => ({ k: k || KIND_IDS });
-const levelName = (lv) => LEVELS.find((x) => x.lv === lv).name;
 
 // пример задания для списка тем (одинаковый при каждом открытии)
 function sampleOf(t) {
-  if (UI.sample[t.id] !== undefined) return UI.sample[t.id];
+  const k = t.id + LANG.task;
+  if (UI.sample[k] !== undefined) return UI.sample[k];
   const keep = RND;
   let h = '';
   try {
     seedRnd(1000 + t.id * 7);
     const task = genTask(t.id, null, null);
-    h = task.story ? '<span class="en">' + esc(task.story) + '</span>'
-      : task.x ? '<span class="en">' + task.q + ':</span> ' + task.x + (task.x2 ? ' <span class="en">' + task.x2 + '</span>' : '')
-        : '<span class="en">' + task.q + '</span>';
+    const en = (s) => '<span class="en" lang="' + taskLang() + '">' + s + '</span>';
+    h = task.story ? en(esc(taskStory(task.story)))
+      : task.x ? en(T('sample', { q: taskQ(task.q) })) + ' ' + taskX(task.x) + (task.x2 ? ' ' + en(taskX2(task.x2)) : '')
+        : en(taskQ(task.q));
   } catch (e) { h = ''; }
   RND = keep;
-  return (UI.sample[t.id] = h);
+  return (UI.sample[k] = h);
 }
-const dots = (n, big) => '<span class="dots' + (big ? ' big' : '') + '" aria-label="' + n + ' из ' + MASTER_N + ' подряд">' + Array.from({ length: MASTER_N }, (_, i) => '<i class="' + (i < n ? 'on' : '') + '"></i>').join('') + '</span>';
+const dots = (n, big) => '<span class="dots' + (big ? ' big' : '') + '" aria-label="' + U('dotsAria', { n }) + '">' + Array.from({ length: MASTER_N }, (_, i) => '<i class="' + (i < n ? 'on' : '') + '"></i>').join('') + '</span>';
 
 // ---------- шапка и вкладки ----------
 function setBar() {
@@ -51,13 +52,14 @@ function setBar() {
   document.documentElement.classList.toggle('isroot', root && !!me());
   document.documentElement.classList.toggle('notab', !root || !me());
   $('#abBack').hidden = root;
-  $('#tMe').hidden = $('#tSet').hidden = !root || !me();
+  $('#tMe').hidden = !root || !me();
+  $('#tSet').hidden = !me() && LANG.first; // языки как раз на экране
   let title = APP.name;
   if (me()) {
-    if (UI.view === 'topic') title = TOPIC[UI.topic].t;
-    else if (UI.view === 'mixrun') title = 'Микс';
-    else if (UI.view === 'mixres') title = 'Итог микса';
-    else title = UI.tab === 'mix' ? 'Микс' : 'Программа';
+    if (UI.view === 'topic') title = topicName(UI.topic);
+    else if (UI.view === 'mixrun') title = U('tabMix');
+    else if (UI.view === 'mixres') title = U('mixResTitle');
+    else title = U(UI.tab === 'mix' ? 'tabMix' : 'tabProg');
   }
   $('#abTitle').textContent = title;
   document.querySelectorAll('.tab').forEach((b) => b.classList.toggle('on', b.dataset.tab === UI.tab));
@@ -68,7 +70,7 @@ function show() {
   const p = me();
   const app = $('#app');
   document.documentElement.classList.toggle('train', !!p && (UI.view === 'topic' || UI.view === 'mixrun'));
-  if (!p) app.innerHTML = viewEntry(); // вход — 42-entry.js
+  if (!p) app.innerHTML = viewEntry();
   else if (UI.view === 'topic' || UI.view === 'mixrun') app.innerHTML = viewTrain();
   else if (UI.view === 'mixres') app.innerHTML = viewMixRes();
   else app.innerHTML = UI.tab === 'mix' ? viewMix() : viewProg();
@@ -101,20 +103,20 @@ function dayTurn() {
 }
 function go(patch) { Object.assign(UI, patch); show(); window.scrollTo(0, 0); enter(); }
 
-// аккаунт профиля (34-accounts.js); без облака — ничего
+// аккаунт профиля (35-accounts.js); без облака — ничего
 const accPill = (p) => (accOf(p) ? '<span class="pill a' + accOf(p) + '">' + accName(p) + '</span>' : '');
 
 // ---------- «Программа» ----------
 function todayCard(p) {
   const d = p.days[dayKey()] || { n: 0, ok: 0, s: 0, m: [], tp: [] };
   const mins = Math.round(d.s / 60);
-  let h = '<section class="card today"><div class="row" style="justify-content:space-between"><h2>Сегодня</h2><span class="small">' + (accOf(p) ? '' : esc(p.name) + ' · ') + dayText(dayKey()) + '</span></div>';
+  let h = '<section class="card today"><div class="row" style="justify-content:space-between"><h2>' + U('today') + '</h2><span class="small">' + (accOf(p) ? '' : esc(p.name) + ' · ') + dayText(dayKey()) + '</span></div>';
   if (accOf(p)) h += '<div class="who"><b>' + esc(p.name) + '</b>' + accPill(p) + '</div>';
-  h += '<div class="stats"><div class="stat"><b>' + d.n + '</b><span>' + plural(d.n, 'задание', 'задания', 'заданий') + '</span></div>'
-    + '<div class="stat"><b>' + (d.n ? pct(d.ok, d.n) + '%' : '—') + '</b><span>верно</span></div>'
-    + '<div class="stat"><b>' + mins + '</b><span>мин</span></div></div>';
-  if (d.m.length) h += '<div><span class="pill g">Освоено сегодня</span> ' + d.m.map((id) => esc(TOPIC[id].t)).join(', ') + '</div>';
-  h += '<button type="button" class="btn primary wide" data-act="share">Отправить прогресс репетитору</button></section>';
+  h += '<div class="stats"><div class="stat"><b>' + d.n + '</b><span>' + U('tasksW', { n: d.n }) + '</span></div>'
+    + '<div class="stat"><b>' + (d.n ? pctText(d.ok, d.n) : '—') + '</b><span>' + U('statRight') + '</span></div>'
+    + '<div class="stat"><b>' + mins + '</b><span>' + U('statMin') + '</span></div></div>';
+  if (d.m.length) h += '<div><span class="pill g">' + U('masteredToday') + '</span> ' + d.m.map((id) => esc(topicName(id))).join(', ') + '</div>';
+  h += '<button type="button" class="btn primary wide" data-act="share">' + U('shareBtn') + '</button></section>';
   return h;
 }
 function viewProg() {
@@ -123,19 +125,18 @@ function viewProg() {
   for (const L of LEVELS) {
     const ts = TOPICS.filter((t) => t.lv === L.lv);
     const done = ts.filter((t) => isMastered(p, t.id)).length;
-    h += '<div class="lvhead"><h2>' + L.name + ' <span class="pill ' + (done === ts.length ? 'g' : 'b') + '">' + done + ' из ' + ts.length + '</span></h2><p>' + L.sub + '</p></div><div class="topics">';
+    h += '<div class="lvhead"><h2>' + levelTitle(L.lv) + ' <span class="pill ' + (done === ts.length ? 'g' : 'b') + '">' + U('ofN', { a: done, b: ts.length }) + '</span></h2><p>' + U('ls' + L.lv) + '</p></div><div class="topics">';
     for (const t of ts) {
       const r = p.topics[t.id] || { n: 0, ok: 0, st: 0, m: 0 };
-      const pr = r.m ? '<span class="pill g">освоено</span>' + (r.n ? '<span>' + r.ok + ' из ' + r.n + '</span>' : '')
-          : dots(r.st) + (r.n ? '<span>' + r.ok + ' из ' + r.n + '</span>' : '');
+      const pr = (r.m ? '<span class="pill g">' + U('mastered') + '</span>' : dots(r.st)) + (r.n ? '<span>' + U('ofN', { a: r.ok, b: r.n }) + '</span>' : '');
       const smp = sampleOf(t);
       h += '<button type="button" class="trow' + (r.m ? ' done' : '') + '" data-topic="' + t.id + '">'
-        + '<span class="nm"><b>' + esc(t.t) + '</b><span>' + esc(t.d) + '</span>' + (smp ? '<span class="mxs">' + smp + '</span>' : '') + '</span>'
+        + '<span class="nm"><b>' + esc(topicName(t.id)) + '</b><span>' + esc(topicSub(t.id)) + '</span>' + (smp ? '<span class="mxs">' + smp + '</span>' : '') + '</span>'
         + '<span class="pr">' + pr + '</span></button>';
     }
     h += '</div>';
   }
-  h += '<p class="small" style="text-align:center;margin:6px 0 0">Тема освоена после ' + MASTER_N + ' верных ответов подряд.</p>';
+  h += '<p class="small" style="text-align:center;margin:6px 0 0">' + U('masterRule') + '</p>';
   return h;
 }
 
@@ -150,8 +151,7 @@ function newTask() {
     id = (choice.length ? pick(choice) : pick(pool)).id;
     p.run.last = id; saveDb();
   }
-  const o = optsFor(p, UI.view === 'mixrun' ? p.run.k : null);
-  UI.task = genTask(id, o, UI.recent);
+  UI.task = genTask(id, optsFor(p, UI.view === 'mixrun' ? p.run.k : null), UI.recent);
   UI.recent.push(UI.task.key); if (UI.recent.length > 12) UI.recent.shift();
   UI.answered = null; UI.shownAt = Date.now();
 }
@@ -163,32 +163,32 @@ function viewTrain() {
   if (mix) {
     const run = p.run;
     const i = Math.min(run.i + (UI.answered ? 0 : 1), run.n);
-    h += '<div class="tmeta mixm"><span>Задание ' + i + ' из ' + run.n + '</span><span>' + esc(levelName(topic.lv)) + ' · ' + esc(topic.t) + '</span></div><div class="bar"><i style="width:' + pct(run.i, run.n) + '%"></i></div>';
+    h += '<div class="tmeta mixm"><span>' + U('taskOf', { i, n: run.n }) + '</span><span>' + esc(levelTitle(topic.lv)) + ' · ' + esc(topicName(topic.id)) + '</span></div><div class="bar"><i style="width:' + pct(run.i, run.n) + '%"></i></div>';
   } else {
     const r = p.topics[t.topic] || { st: 0, m: 0 };
-    h += '<div class="tmeta"><span>' + esc(levelName(topic.lv)) + '</span>' + (r.m ? '<span class="pill g">освоено · подряд ' + r.st + '</span>' : dots(Math.min(r.st, MASTER_N), true)) + '</div>';
+    h += '<div class="tmeta"><span>' + esc(levelTitle(topic.lv)) + '</span>' + (r.m ? '<span class="pill g">' + U('masteredRow', { n: r.st }) + '</span>' : dots(Math.min(r.st, MASTER_N), true)) + '</div>';
   }
-  h += '<section class="card qcard">' + (t.story ? '<div class="story" lang="en">' + esc(t.story) + '</div>' : '<div class="qtext" lang="en">' + esc(t.q) + '</div>')
-    + (t.x ? '<div class="mxwrap"><div class="mx">' + t.x + '</div></div>' : '')
-    + (t.x2 ? '<div class="qx2" lang="en">' + t.x2 + '</div>' : '') + '</section></div>';
+  h += '<section class="card qcard"><div class="' + (t.story ? 'story' : 'qtext') + '" lang="' + taskLang() + '">' + esc(t.story ? taskStory(t.story) : taskQ(t.q)) + '</div>'
+    + (t.x ? '<div class="mxwrap"><div class="mx" lang="' + taskLang() + '">' + taskX(t.x) + '</div></div>' : '')
+    + (t.x2 ? '<div class="qx2" lang="' + taskLang() + '">' + taskX2(t.x2) + '</div>' : '') + '</section></div>';
   h += '<div class="ta"><div class="opts' + (t.wide ? ' wide' : '') + '">' + t.opts.map((x, i) => {
     let cls = 'opt';
     if (UI.answered) { if (x.ok) cls += ' right'; else if (UI.answered.i === i) cls += ' wrong'; }
-    return '<button type="button" class="' + cls + '" data-opt="' + i + '"' + (UI.answered ? ' disabled' : '') + '><span class="k">' + (i + 1) + '</span><span class="ov">' + x.h + '</span></button>';
+    return '<button type="button" class="' + cls + '" data-opt="' + i + '"' + (UI.answered ? ' disabled' : '') + '><span class="k">' + (i + 1) + '</span><span class="ov">' + taskOpt(x.h) + '</span></button>';
   }).join('') + '</div>';
   if (UI.answered) {
     const a = UI.answered;
-    if (a.mastered) h += '<div class="fb star"><b>Тема освоена!</b> ' + MASTER_N + ' верных ответов подряд.</div>';
-    else if (a.ok) h += '<div class="fb ok"><b>Верно!</b>' + (!mix && !a.wasMastered ? ' Подряд: ' + Math.min(a.st, MASTER_N) + ' из ' + MASTER_N + '.' : '') + '</div>';
-    else h += '<div class="fb no"><b>Неверно.</b> Правильный ответ отмечен зелёным.' + (!mix && !a.wasMastered && a.prevSt ? ' Серия начинается заново.' : '') + '</div>';
+    if (a.mastered) h += '<div class="fb star">' + U('fbStar') + '</div>';
+    else if (a.ok) h += '<div class="fb ok">' + sentences('<b>' + U('fbOk') + '</b>', !mix && !a.wasMastered && U('fbRow', { n: Math.min(a.st, MASTER_N) })) + '</div>';
+    else h += '<div class="fb no">' + sentences(U('fbNo'), !mix && !a.wasMastered && a.prevSt && U('fbAgain')) + '</div>';
     h += '<div class="next">';
-    if (mix) h += '<button type="button" class="btn primary big wide" data-act="next" id="bNext">' + (mixDone(p.run) ? 'Итог' : 'Дальше') + '</button>';
+    if (mix) h += '<button type="button" class="btn primary big wide" data-act="next" id="bNext">' + U(mixDone(p.run) ? 'result' : 'next') + '</button>';
     else if (a.mastered) {
       const nx = nextTopic(UI.topic);
-      if (nx) h += '<button type="button" class="btn primary big wide" data-act="goto" data-id="' + nx.id + '" id="bNext">Следующая тема: ' + esc(nx.t) + '</button>';
-      h += '<button type="button" class="btn big wide" data-act="next"' + (nx ? '' : ' id="bNext"') + '>Ещё задание</button>';
-      if (!nx) h += '<button type="button" class="btn ghost wide" data-act="back">К программе</button>';
-    } else h += '<button type="button" class="btn primary big wide" data-act="next" id="bNext">Дальше</button>';
+      if (nx) h += '<button type="button" class="btn primary big wide" data-act="goto" data-id="' + nx.id + '" id="bNext">' + U('nextTopic', { t: esc(topicName(nx.id)) }) + '</button>';
+      h += '<button type="button" class="btn big wide" data-act="next"' + (nx ? '' : ' id="bNext"') + '>' + U('more') + '</button>';
+      if (!nx) h += '<button type="button" class="btn ghost wide" data-act="back">' + U('toProg') + '</button>';
+    } else h += '<button type="button" class="btn primary big wide" data-act="next" id="bNext">' + U('next') + '</button>';
     h += '</div>';
   }
   return h + '</div>';
@@ -245,23 +245,25 @@ function viewMix() {
   const p = me(), m = p.mix;
   let h = '';
   if (p.run) {
-    h += '<section class="card"><h2>Незаконченный микс</h2><p>Решено ' + p.run.i + ' из ' + Math.max(p.run.n, p.run.i) + ', верно ' + p.run.ok + '.</p>'
-      + '<div class="next" style="margin-top:12px"><button type="button" class="btn primary big wide" data-act="mixgo">Продолжить</button>'
-      + '<button type="button" class="btn ghost wide danger" data-act="mixdrop">Закончить и посмотреть итог</button></div></section>';
+    h += '<section class="card"><h2>' + U('runTitle') + '</h2><p>' + U('runText', { a: p.run.i, b: Math.max(p.run.n, p.run.i), c: p.run.ok }) + '</p>'
+      + '<div class="next" style="margin-top:12px"><button type="button" class="btn primary big wide" data-act="mixgo">' + U('cont') + '</button>'
+      + '<button type="button" class="btn ghost wide danger" data-act="mixdrop">' + U('mixDrop') + '</button></div></section>';
   }
   const chk = (attr, val, on, title, sub) => '<button type="button" class="chk" data-' + attr + '="' + val + '" aria-pressed="' + on + '"><span class="bxc"></span><span class="nm"><b>' + title + '</b>' + sub + '</span></button>';
-  h += '<section class="card"><h3>Разделы</h3><div class="chks">'
-    + KINDS.map((K) => chk('mk', K.k, m.k.includes(K.k), K.name, '<span class="en">' + K.en + '</span>')).join('') + '</div></section>';
-  h += '<section class="card"><h3>Уровни</h3><div class="chks">'
-    + LEVELS.map((L) => chk('ml', L.lv, m.lv.includes(L.lv), L.name, '<span>' + L.sub + '</span>')).join('') + '</div></section>';
-  h += '<section class="card"><h3>Сколько заданий</h3><div class="stepper"><button type="button" class="btn" data-act="mixn" data-d="-5" aria-label="Меньше"' + (m.n <= 5 ? ' disabled' : '') + '>−</button><output>' + m.n + '</output><button type="button" class="btn" data-act="mixn" data-d="5" aria-label="Больше"' + (m.n >= 100 ? ' disabled' : '') + '>+</button></div></section>';
+  // под названием раздела — оно же на языке заданий; языки совпали — одной строки хватит
+  const both = window.L10N.base(LANG.ui) !== window.L10N.base(LANG.task);
+  h += '<section class="card"><h3>' + U('kinds') + '</h3><div class="chks">'
+    + KINDS.map((K) => chk('mk', K.k, m.k.includes(K.k), U('k' + K.k), both ? '<span class="en" lang="' + taskLang() + '">' + T('k' + K.k) + '</span>' : '')).join('') + '</div></section>';
+  h += '<section class="card"><h3>' + U('levels') + '</h3><div class="chks">'
+    + LEVELS.map((L) => chk('ml', L.lv, m.lv.includes(L.lv), levelTitle(L.lv), '<span>' + U('ls' + L.lv) + '</span>')).join('') + '</div></section>';
+  h += '<section class="card"><h3>' + U('howMany') + '</h3><div class="stepper"><button type="button" class="btn" data-act="mixn" data-d="-5" aria-label="' + U('less') + '"' + (m.n <= 5 ? ' disabled' : '') + '>−</button><output>' + m.n + '</output><button type="button" class="btn" data-act="mixn" data-d="5" aria-label="' + U('moreN') + '"' + (m.n >= 100 ? ' disabled' : '') + '>+</button></div></section>';
   const pool = mixPool(p, m);
-  if (!pool.length) h += '<div class="warn">' + (!m.k.length || !m.lv.length ? 'Выберите хотя бы один раздел и один уровень.' : 'Для такого выбора нет заданий: включите ещё раздел или уровень.') + '</div>';
-  else h += '<p class="small" style="margin:0 4px">В миксе ' + pool.length + ' ' + plural(pool.length, 'тема', 'темы', 'тем') + ' — задания вперемешку.</p>';
+  if (!pool.length) h += '<div class="warn">' + U(!m.k.length || !m.lv.length ? 'pickBoth' : 'pickMore') + '</div>';
+  else h += '<p class="small" style="margin:0 4px">' + U('mixTopics', { n: pool.length }) + '</p>';
   // «Начать» закреплена над нижней панелью; есть незаконченный микс — на виду «Продолжить», а эта — на своём месте
-  h += '<div' + (p.run ? '' : ' class="dock"') + '><button type="button" class="btn primary big wide" data-act="mixstart"' + (pool.length ? '' : ' disabled') + '>' + (p.run ? 'Начать новый микс' : 'Начать') + '</button></div>';
+  h += '<div' + (p.run ? '' : ' class="dock"') + '><button type="button" class="btn primary big wide" data-act="mixstart"' + (pool.length ? '' : ' disabled') + '>' + U(p.run ? 'mixNew' : 'start') + '</button></div>';
   if (p.mixes.length) {
-    h += '<section class="card"><h3>Прошлые миксы</h3><div class="mixlist">' + p.mixes.slice().reverse().map((x) => '<div><span>' + dayText(dayFromNum(x.d)) + ' · ' + tasksWord(x.n) + '</span><b>' + x.ok + ' из ' + x.n + '</b></div>').join('') + '</div></section>';
+    h += '<section class="card"><h3>' + U('past') + '</h3><div class="mixlist">' + p.mixes.slice().reverse().map((x) => '<div><span>' + dayText(dayFromNum(x.d)) + ' · ' + tasksWord(x.n) + '</span><b>' + U('ofN', { a: x.ok, b: x.n }) + '</b></div>').join('') + '</div></section>';
   }
   return h;
 }
@@ -280,13 +282,13 @@ function finishMix() {
 }
 function viewMixRes() {
   const r = UI.mixRes;
-  let h = '<section class="card" style="text-align:center"><div class="score">' + r.ok + ' из ' + r.i + '</div><p style="text-align:center">' + (r.i ? pct(r.ok, r.i) + '% верно' : 'Нет ответов') + (r.i < r.n ? ' · решено ' + r.i + ' из ' + r.n : '') + '</p></section>';
+  let h = '<section class="card" style="text-align:center"><div class="score">' + U('ofN', { a: r.ok, b: r.i }) + '</div><p style="text-align:center">' + (r.i ? U('pctRight', { p: pctText(r.ok, r.i) }) : U('noAnswers')) + (r.i < r.n ? ' · ' + U('solvedOf', { a: r.i, b: r.n }) : '') + '</p></section>';
   if (r.wrong.length) {
-    h += '<h2 style="margin:6px 2px 0">Ошибки</h2><div class="mist">' + r.wrong.map((w) => '<section class="card"><div class="q">' + esc(TOPIC[w.topic].t) + ' · ' + esc(w.q) + '</div>'
-      + (w.x ? '<div class="mxwrap"><div class="mx">' + w.x + '</div></div>' : '') + (w.x2 ? '<div class="qx2" style="text-align:left">' + w.x2 + '</div>' : '')
-      + '<div class="ans"><small>Ваш ответ</small><span class="w">' + w.your + '</span></div><div class="ans"><small>Верно</small><span class="r">' + w.right + '</span></div></section>').join('') + '</div>';
-  } else if (r.i) h += '<div class="fb ok"><b>Без ошибок!</b></div>';
-  h += '<div class="next"><button type="button" class="btn primary big wide" data-act="mixstart">Ещё микс</button><button type="button" class="btn wide" data-act="back">К настройкам микса</button></div>';
+    h += '<h2 style="margin:6px 2px 0">' + U('mistakes') + '</h2><div class="mist">' + r.wrong.map((w) => '<section class="card"><div class="q">' + esc(topicName(w.topic)) + ' · <span lang="' + taskLang() + '">' + esc(taskText(w.q)) + '</span></div>'
+      + (w.x ? '<div class="mxwrap"><div class="mx" lang="' + taskLang() + '">' + taskX(w.x) + '</div></div>' : '') + (w.x2 ? '<div class="qx2" style="text-align:left" lang="' + taskLang() + '">' + taskX2(w.x2) + '</div>' : '')
+      + '<div class="ans"><small>' + U('yourAns') + '</small><span class="w">' + taskOpt(w.your) + '</span></div><div class="ans"><small>' + U('rightAns') + '</small><span class="r">' + taskOpt(w.right) + '</span></div></section>').join('') + '</div>';
+  } else if (r.i) h += '<div class="fb ok"><b>' + U('clean') + '</b></div>';
+  h += '<div class="next"><button type="button" class="btn primary big wide" data-act="mixstart">' + U('mixMore') + '</button><button type="button" class="btn wide" data-act="back">' + U('mixSet') + '</button></div>';
   return h;
 }
 
@@ -300,7 +302,7 @@ function openSheet(kind, data) {
   root.classList.add('lock');
   const el = $('#sheet');
   el.hidden = false;
-  el.innerHTML = sheetHtml();
+  drawSheet();
   el.scrollTop = 0;
   if (!opened) return;
   anim($('#veil'), [{ opacity: 0 }, { opacity: 1 }]);
@@ -320,34 +322,41 @@ function sheetGhost() {
   }
 }
 function closeSheet() { UI.sheet = null; document.documentElement.classList.remove('lock'); sheetGhost(); $('#veil').hidden = true; $('#sheet').hidden = true; $('#sheet').innerHTML = ''; }
-function refreshSheet() { if (UI.sheet) $('#sheet').innerHTML = sheetHtml(); }
-// окна: вид → содержимое; ACTS — что делают кнопки (data-act), ENTER — какую кнопку нажимает Enter в поле. Дополняют 42, 44 и 46
+function drawSheet() {
+  const el = $('#sheet');
+  el.innerHTML = sheetHtml();
+  const h = el.querySelector('h1, h2');
+  el.setAttribute('aria-label', h ? h.textContent : APP.name);
+}
+function refreshSheet() { if (UI.sheet) drawSheet(); }
+// окна: вид → содержимое; ACTS — что делают кнопки (data-act), ENTER — какую кнопку нажимает Enter в поле. Дополняют 41–46
 const SHEETS = {
-  copy: (p, d) => sheetHead('Отправить прогресс') + '<p class="small" style="margin:0">Скопируйте текст и отправьте репетитору (Telegram, WhatsApp).</p><textarea class="text" id="outCode" readonly>' + esc(d.text) + '</textarea><button type="button" class="btn primary wide" data-act="copy">Скопировать</button>',
+  copy: (p, d) => sheetHead(U('share')) + '<p class="small" style="margin:0">' + U('copyNote') + '</p><textarea class="text" id="outCode" readonly>' + esc(d.text) + '</textarea><button type="button" class="btn primary wide" data-act="copy">' + U('copy') + '</button>',
 };
 const ACTS = {}, ENTER = {};
 // back — кнопка «Назад» (data-act)
-const sheetHead = (title, back) => '<div class="sh-head">' + (back ? '<button type="button" class="sh-x" data-act="' + back + '" aria-label="Назад">‹</button>' : '') + '<h2>' + title + '</h2><button type="button" class="sh-x" data-act="close" aria-label="Закрыть">✕</button></div>';
+const sheetHead = (title, back) => '<div class="sh-head">' + (back ? '<button type="button" class="sh-x" data-act="' + back + '" aria-label="' + U('back') + '">‹</button>' : '') + '<h2>' + title + '</h2><button type="button" class="sh-x" data-act="close" aria-label="' + U('closeX') + '">✕</button></div>';
 function sheetHtml() {
-  const s = UI.sheet, p = me();
-  return SHEETS[s.kind] ? SHEETS[s.kind](p, s.data) : '';
+  const s = UI.sheet;
+  return SHEETS[s.kind] ? SHEETS[s.kind](me(), s.data) : '';
 }
 
 // ---------- отправить прогресс ----------
+// Отчёт читает репетитор: он всегда по-русски, при любых языках ученика
 function reportText(p) {
   const k = dayKey(), d = p.days[k];
   const t = totals(p);
-  const lines = [APP.name + ' — ' + p.name];
-  if (accOf(p)) lines.push(ACC_T.report(accOf(p)));
+  const lines = [APP.name + ' — ' + p.name], tasks = (n) => RU('tasksN', { n });
+  if (accOf(p)) lines.push(RU('accReport', { a: RU('acc' + accOf(p)) }));
   if (d && d.n) {
-    lines.push('Сегодня, ' + dayText(k) + ': ' + tasksWord(d.n) + ', верно ' + d.ok + ' (' + pct(d.ok, d.n) + '%), ' + Math.round(d.s / 60) + ' мин.');
-    if (d.tp.length) lines.push('Темы: ' + d.tp.map((id) => TOPIC[id].t + (d.m.includes(id) ? ' (освоена)' : '')).join('; ') + '.');
+    lines.push('Сегодня, ' + dayRu(k) + ': ' + tasks(d.n) + ', верно ' + d.ok + ' (' + pct(d.ok, d.n) + '%), ' + Math.round(d.s / 60) + ' мин.');
+    if (d.tp.length) lines.push('Темы: ' + d.tp.map((id) => topicRu(id) + (d.m.includes(id) ? ' (освоена)' : '')).join('; ') + '.');
   } else {
     const last = Object.keys(p.days).filter((x) => p.days[x].n).sort().pop();
-    lines.push('Сегодня заданий не было' + (last ? '; последнее занятие — ' + dayText(last) : '') + '.');
+    lines.push('Сегодня заданий не было' + (last ? '; последнее занятие — ' + dayRu(last) : '') + '.');
   }
   lines.push('Всего освоено тем: ' + t.m + ' из ' + TOPICS.length + '.');
-  lines.push('', 'Код прогресса (вставить в приложении: кнопка «Настройки» → «Перенести прогресс без интернета»):', packProfile(p));
+  lines.push('', 'Код прогресса (вставить в приложении: кнопка «Настройки» → «' + RU('setMove') + '»):', packProfile(p));
   return lines.join('\n');
 }
 async function shareProgress() {
@@ -360,7 +369,9 @@ async function shareProgress() {
 }
 async function copyText(text) {
   try { await navigator.clipboard.writeText(text); return true; } catch (e) {
-    const ta = $('#outCode'); if (ta) { ta.focus(); ta.select(); try { return document.execCommand('copy'); } catch (e2) { return false; } }
+    let ta = $('#outCode');
+    if (!ta) { ta = document.createElement('textarea'); ta.className = 'text'; ta.value = text; (UI.sheet ? $('#sheet') : document.body).appendChild(ta); setTimeout(() => ta.remove(), 0); } // ссылка на приложение
+    if (ta) { ta.focus(); ta.select(); try { return document.execCommand('copy'); } catch (e2) { return false; } }
     return false;
   }
 }
@@ -388,7 +399,8 @@ function onClick(e) {
     return;
   }
   if (b.id === 'tMe') { meOpen(); return; }
-  if (b.id === 'tSet') { openSheet('settings'); return; }
+  if (b.id === 'tSet') { setPage(''); return; }
+  if (b.dataset.lang) { pickLang(b.dataset.which, b.dataset.lang); return; }
   if (b.dataset.tab) { if (UI.tab !== b.dataset.tab) go({ tab: b.dataset.tab, view: null }); return; }
   if (b.dataset.opt !== undefined) { answer(+b.dataset.opt); return; }
   if (b.dataset.topic) {
@@ -408,7 +420,7 @@ function onClick(e) {
     case 'mixdrop': finishMix(); return;
     case 'share': shareProgress(); return;
     case 'close': closeSheet(); return;
-    case 'copy': copyText(UI.sheet.data.text).then((ok) => toast(ok ? 'Скопировано — вставьте в сообщение' : 'Выделите текст и скопируйте вручную')); return;
+    case 'copy': copyText(UI.sheet.data.text).then((ok) => toast(U(ok ? 'copied' : 'copyFail'))); return;
   }
 }
 function onKey(e) {

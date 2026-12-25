@@ -93,6 +93,8 @@ h3{font-family:var(--f-display);font-weight:600;font-size:19px;line-height:1.25;
 .accs{display:flex;flex-direction:column;gap:8px}
 .btn.acc{flex-direction:column;align-items:flex-start;gap:2px;padding:12px 16px;text-align:left}
 .btn.acc b{font-size:18px}
+#inCloud{min-width:9.5em} /* код виден целиком; кнопке не хватило места — она ниже */
+#inCloud+.btn{flex:1 0 auto}
 .pill.y{background:var(--amber-soft);color:var(--amber-ink)}
 .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(16px + var(--tab-h));background:var(--ink);color:var(--paper);padding:10px 16px;border-radius:10px;font-size:15.5px;font-weight:500;max-width:calc(100% - 32px);z-index:60;box-shadow:var(--shadow-up)}
 .label{font-size:12.5px;color:var(--accent-ink);font-weight:600;letter-spacing:.08em;text-transform:uppercase}
@@ -291,6 +293,27 @@ textarea.text{min-height:120px;font-size:16px;resize:vertical;font-family:ui-mon
 .small{font-size:14px;color:var(--muted)}
 @media (max-width:370px){.mx{font-size:24px}.opt{font-size:19px}html.isroot .ab-title{font-size:22px}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
+/* ---------- языки, первый запуск, установка ---------- */
+.start h1{font-family:var(--f-display);font-weight:600;font-size:30px;line-height:1.15;margin:0}
+.langs{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-top:10px}
+.lang{font-weight:500;padding-inline:8px}
+.lang[aria-pressed="true"]{border-color:var(--accent-ink);background:var(--accent-soft);color:var(--accent-ink);font-weight:700}
+.start>p{margin:0}
+.steps .nb{white-space:nowrap}
+.step-foot{position:sticky;bottom:0;margin-top:auto;padding:12px 0 calc(16px + env(safe-area-inset-bottom));background:var(--paper)}
+.pic{width:24px;height:24px;fill:currentColor;flex:none}
+.pic .l{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.inst-pic{width:88px;height:88px;border-radius:22px;background:var(--accent-soft);color:var(--accent-ink);display:grid;place-items:center}
+.inst-pic .pic{width:56px;height:56px}
+.inst-pic .l{stroke-width:1.4}
+.inst-ok{display:flex;align-items:center;gap:8px;font-weight:600;color:var(--ok);margin:0}
+.steps{margin:0;padding:0;list-style:none;counter-reset:st;display:flex;flex-direction:column;gap:12px}
+.steps li{counter-increment:st;display:flex;gap:12px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px}
+.steps li::before{content:counter(st);flex:none;width:28px;height:28px;border-radius:50%;background:var(--accent);color:var(--on-accent);font-weight:700;font-size:16px;line-height:28px;text-align:center}
+.steps li>span{min-width:0;overflow-wrap:anywhere}
+.steps .pic{width:28px;height:28px;vertical-align:-8px;padding:3px;border-radius:8px;background:var(--accent-soft);color:var(--accent-ink)}
+h1:lang(zh-Hans),h2:lang(zh-Hans),h3:lang(zh-Hans){line-height:1.4}
+
 /* отрицательные числа: минус не отрывается от числа; текст задачи */
 .nb{white-space:nowrap}
 .story{font-size:20px;line-height:1.5;text-align:left}
@@ -329,7 +352,7 @@ html.upd #splash{display:none}
 .sp-ex path{fill:none;stroke-width:3.2;stroke-linecap:round;stroke-linejoin:round}
 .sp-ex path.c1{stroke:var(--sp-a1);fill:none} .sp-ex path.c2{stroke:var(--sp-a2);fill:none}
 .sp-title{font-family:var(--f-display);font-weight:600;font-size:36px;font-size:min(36px,9vw);line-height:1.15;white-space:nowrap;color:var(--accent);margin-top:4px;opacity:0}
-.sp-sub{font-size:15px;font-weight:500;letter-spacing:.04em;white-space:nowrap;color:var(--ink);opacity:0}
+.sp-sub{font-size:15px;font-weight:500;letter-spacing:.04em;text-align:center;text-wrap:balance;color:var(--ink);opacity:0}
 .sp-bar{width:58%;height:5px;border-radius:99px;background:var(--grid);overflow:hidden;margin-top:20px}
 .sp-bar>i{display:block;height:100%;width:0;border-radius:99px;background:var(--amber);animation:sp-load 10s cubic-bezier(.3,.6,.4,1) forwards}
 /* «Коснитесь, чтобы начать» — внизу, появляется после загрузки и не раньше 5-й секунды (класс tap ставит splashHide) */

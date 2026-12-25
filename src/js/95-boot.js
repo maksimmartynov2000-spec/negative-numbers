@@ -66,7 +66,7 @@ function splashRun() {
   const g = document.createElementNS(NS, 'g'); svg.appendChild(g);
   const mk = (tag, attrs) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); g.appendChild(e); return e; };
   // степень — обычная 2, поднятая и уменьшенная (знак ² в шрифте слишком мелкий)
-  const kind = (t) => (t === 'x' ? 'v' : t === '-' || t === '+u' ? 'um' : t === '|' ? 'sp' : /^[+−=]$/.test(t) ? 'op' : t === '×' ? 'op mul' : /^[()]$/.test(t) ? 'par' : t === '²' ? 'sq' : '');
+  const kind = (t) => (t === 'x' ? 'v' : t === '-' || t === '+u' ? 'um' : t === '|' ? 'sp' : /^[+−=]$/.test(t) ? 'op' : /^[×·]$/.test(t) ? 'op mul' : /^[()]$/.test(t) ? 'par' : t === '²' ? 'sq' : '');
   const shown = (o) => (o.k === 'sq' ? '2' : o.t === '-' ? '−' : o.t === '+u' ? '+' : o.k === 'sp' ? '' : o.t);
   const gap = (a, b) => {
     if (a.k === 'sp' || b.k === 'sp') return 26; // пометка сбоку
@@ -82,9 +82,10 @@ function splashRun() {
   };
   // строки: со стрелкой между ними — через 94 (место для стрелки), без стрелки — через 72, чтобы видимый промежуток был одинаковым
   const linked = (ri) => sc.arrows.some(([a, b]) => a[0] === ri && b[0] === ri + 1);
+  const mul = window.L10N.rules[LANG.task].mul; // умножение — знаком языка заданий
   const YS = [100];
   for (let ri = 1; ri < sc.rows.length; ri++) YS.push(YS[ri - 1] + (linked(ri - 1) ? 94 : 72));
-  const rows = sc.rows.map((src, ri) => {
+  const rows = sc.rows.map((r) => r.replace(/×/g, mul)).map((src, ri) => {
     let note = false;
     const toks = src.split(' ').map((s) => { const [t, c] = s.split('/'); if (t === '|') note = true; return { t, k: kind(t), c: c || '', nt: note && t !== '|' }; });
     toks.forEach((o) => { o.el = mk('text', { class: (o.k + ' ' + o.c + (o.nt ? ' nt' : '')).trim() }); o.el.textContent = shown(o); o.w = o.k === 'sp' ? 0 : o.el.getComputedTextLength(); });
@@ -185,6 +186,7 @@ function splashHide() {
 
 // ---------- запуск ----------
 function boot() {
+  drawLang();
   if (window.appUpdated) { // человек возвращается туда, где был: заставку не показываем (в разметке её прячет класс upd)
     splashGone = true;
     const el = document.getElementById('splash');
@@ -209,9 +211,10 @@ function boot() {
   entryFresh();
   cloudStart(); // раньше updStart: при сворачивании сначала отправить прогресс, потом обновляться
   updStart();
-  if (saveFail) afterSplash(() => toast('Не получается сохранять прогресс: возможно, включён частный режим браузера', 6000));
+  if (saveFail) afterSplash(() => toast(U('saveFail'), 6000));
 }
 // для проверок (tools/check.js)
-window.__app = { get build() { return BUILD; }, get on() { return UPD_ON; }, get found() { return updNew; }, check: updCheck, busy: isBusy, waiting: () => entryWait || meWait, splashGone: () => splashGone, ui: UI, me, db: () => DB, seed: (n) => seedRnd(n) };
+window.__app = { get build() { return BUILD; }, get on() { return UPD_ON; }, get found() { return updNew; }, check: updCheck, busy: isBusy, waiting: () => entryWait || meWait, splashGone: () => splashGone, ui: UI, me, db: () => DB, seed: (n) => seedRnd(n),
+  lang: LANG, setLang: (ui, task) => { pickLang('ui', ui); pickLang('task', task); }, missing: window.L10N.missing, device: deviceOf, installHtml, gen: genTask, taskQ, taskX, taskX2, taskStory, taskOpt, show, openSheet, closeSheet, report: () => reportText(me()) };
 window.__upd = window.__app;
 boot();

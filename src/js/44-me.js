@@ -1,5 +1,5 @@
 // ===================== Окно «Ученик» =====================
-// Имя, три числа, аккаунты кода (или поле для личного кода), другие ученики. Остальное — в «Настройках» (46-settings.js).
+// Имя, три числа, аккаунты кода (или поле для личного кода), другие ученики. Остальное — в «Настройках» (46-settings.js). Без правок для всех тренажёров.
 // Переключение только меняет, какой профиль на экране: прогресс не переносится и не смешивается.
 const sameCode = (p) => (p.cloud ? Object.values(DB.profiles).filter((x) => x.cloud && x.cloud.code === p.cloud.code) : [p]);
 const accLists = {};  // код → его аккаунты на сервере (null — сервер ещё без аккаунтов); только на время работы приложения
@@ -33,21 +33,21 @@ cloudShown = (changed) => {
   if (changed && me() && !UI.view) { const y = window.scrollY; show(); window.scrollTo(0, y); }
 };
 
-const codeField = (d) => '<div class="row"><input class="text" id="inCloud" type="text" aria-label="' + ME_T.code + '" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" enterkeyhint="go" placeholder="ABCD-2345" value="' + esc(d.text || '') + '"' + (UI.linking ? ' disabled' : '') + ' style="flex:1">'
-  + '<button type="button" class="btn primary" data-act="cloudok"' + (UI.linking ? ' disabled' : '') + '>' + (UI.linking ? ENTRY_T.wait : ENTRY_T.login) + '</button></div>'
+const codeField = (d) => '<div class="row"><input class="text" id="inCloud" type="text" aria-label="' + U('meCode') + '" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" enterkeyhint="go" placeholder="ABCD-2345" value="' + esc(d.text || '') + '"' + (UI.linking ? ' disabled' : '') + ' style="flex:1">'
+  + '<button type="button" class="btn primary" data-act="cloudok"' + (UI.linking ? ' disabled' : '') + '>' + (U(UI.linking ? 'checking' : 'enLogin')) + '</button></div>'
   + (d.err ? '<div class="fb no" role="alert">' + esc(d.err) + '</div>' : '');
 function cloudLine(c) {
   if (c.err && c.err !== 'net') return '<p class="small bad" id="cloudLine">' + esc(cloudErr(c.err)) + '</p>';
   const later = c.err === 'net' || (c.dirty && navigator.onLine === false);
-  return '<p class="small" id="cloudLine">' + (later ? ME_T.later : c.dirty || !c.at ? ME_T.saving : ME_T.saved) + '</p>';
+  return '<p class="small" id="cloudLine">' + U(later ? 'meLater' : c.dirty || !c.at ? 'meSaving' : 'savedCloud') + '</p>';
 }
 function accRows(p, d) {
   const code = p.cloud.code, list = accLists[code];
   return ACCS.map((a) => {
     const x = accHere(code, a), n = x ? totals(x).n : list && list[a] ? list[a].n : 0;
-    const right = x === p ? '<span class="pill g">' + ME_T.now + '</span>'
-      : '<span class="small">' + (d.wait === a && meWait ? ME_T.opening : n ? tasksWord(n) : x || list ? ME_T.empty : list === null ? '' : accFail ? ME_T.unknown : '…') + '</span>';
-    return '<button type="button" class="btn wide" data-act="meacc" data-acc="' + a + '"' + (x === p ? ' aria-current="true"' : '') + '><span>' + ACC_NAMES[a] + '</span>' + right + '</button>';
+    const right = x === p ? '<span class="pill g">' + U('now') + '</span>'
+      : '<span class="small">' + (d.wait === a && meWait ? U('meOpening') : n ? tasksWord(n) : x || list ? U('meEmpty') : list === null ? '' : accFail ? U('meUnknown') : '…') + '</span>';
+    return '<button type="button" class="btn wide" data-act="meacc" data-acc="' + a + '"' + (x === p ? ' aria-current="true"' : '') + '><span>' + accTitle(a) + '</span>' + right + '</button>';
   }).join('');
 }
 // другие ученики: другой код или без кода. Аккаунты одного кода и имени — одной строкой, открывается тот, где занимались последним
@@ -69,18 +69,18 @@ SHEETS.me = (p, d) => {
   const t = totals(p), others = otherRows(p);
   const stat = (v, text) => '<div class="stat"><b>' + v + '</b><span>' + text + '</span></div>';
   return '<div class="sh-head"><h2>' + esc(p.name) + (!p.cloud && p.left ? ' ' + accPill(p) : '')
-    + (d.rename ? '' : ' <button type="button" class="btn ghost" data-act="rename" aria-label="' + ME_T.renameFull + '">' + ME_T.rename + '</button>') + '</h2>'
-    + '<button type="button" class="sh-x" data-act="close" aria-label="Закрыть">✕</button></div>'
-    + (d.rename ? '<div class="row"><input class="text" id="inRen" type="text" aria-label="Имя" maxlength="40" enterkeyhint="done" value="' + esc(d.name === undefined ? p.name : d.name) + '" style="flex:1"><button type="button" class="btn primary" data-act="renok">Сохранить</button></div>' : '')
-    + '<div class="stats">' + stat(t.n, plural(t.n, 'задание', 'задания', 'заданий')) + stat(t.n ? pct(t.ok, t.n) + '%' : '—', 'верно') + stat(t.m, 'из ' + APP.topics() + ' тем освоено') + '</div>'
-    + (p.cloud ? '<div class="card meacc" id="cloud"><h3>' + ACC_T.title + '</h3><div class="plist">' + accRows(p, d) + '</div>' + (d.err ? '<div class="fb no" role="alert">' + esc(d.err) + '</div>' : '') + cloudLine(p.cloud) + '</div>'
-      : '<div class="card meacc" id="cloud"><h3>' + ME_T.code + '</h3><p>' + ME_T.why + '</p>' + codeField(d) + '</div>')
-    + (others ? '<div class="card meacc" id="others"><h3>' + ME_T.others + '</h3><div class="plist">' + others + '</div></div>' : '');
+    + (d.rename ? '' : ' <button type="button" class="btn ghost" data-act="rename" aria-label="' + U('rename') + '">' + U('meRename') + '</button>') + '</h2>'
+    + '<button type="button" class="sh-x" data-act="close" aria-label="' + U('closeX') + '">✕</button></div>'
+    + (d.rename ? '<div class="row"><input class="text" id="inRen" type="text" aria-label="' + U('name') + '" maxlength="40" enterkeyhint="done" value="' + esc(d.name === undefined ? p.name : d.name) + '" style="flex:1"><button type="button" class="btn primary" data-act="renok">' + U('save') + '</button></div>' : '')
+    + '<div class="stats">' + stat(t.n, U('tasksW', { n: t.n })) + stat(t.n ? pctText(t.ok, t.n) : '—', U('statRight')) + stat(t.m, U('topicsDone', { n: APP.topics() })) + '</div>'
+    + (p.cloud ? '<div class="card meacc" id="cloud"><h3>' + U('accTitle') + '</h3><div class="plist">' + accRows(p, d) + '</div>' + (d.err ? '<div class="fb no" role="alert">' + esc(d.err) + '</div>' : '') + cloudLine(p.cloud) + '</div>'
+      : '<div class="card meacc" id="cloud"><h3>' + U('meCode') + '</h3><p>' + U('meWhy') + '</p>' + codeField(d) + '</div>')
+    + (others ? '<div class="card meacc" id="others"><h3>' + U('meOthers') + '</h3><div class="plist">' + others + '</div></div>' : '');
 };
 function meGo(x) {
   meAsk++; meWait = false;
   DB.cur = x.id; saveDb(); closeSheet(); go({ view: null, tab: 'prog', task: null, answered: null, mixRes: null });
-  toast(accOf(x) ? ACC_T.doneMove(x.name, accOf(x)) : 'Сейчас: ' + x.name, 3500);
+  toast(accOf(x) ? accSay('accDoneMove', { name: x.name, a: accOf(x) }) : U('nowIs', { name: x.name }), 3500);
   cloudSync(x);
 }
 // Касание аккаунта: есть на устройстве — сразу он; нет — открываем по тому же коду отдельным профилем с тем же именем
@@ -96,14 +96,14 @@ async function meSwitch(a) {
   if (!accLists[code]) { // сервер без аккаунтов молча отдал бы «Самостоятельно» — сначала убедиться, что они есть
     const l = await cloudAccounts(code);
     if (l.ok) accLists[code] = l.list;
-    if (!l.ok) r = { err: l.error === 'net' ? ACC_T.errNet : CLOUD_ERR[l.error] || ACC_T.errBusy }; else if (!l.list) r = { err: ACC_T.errOld };
+    if (!l.ok) r = { err: sameErr(l.error) }; else if (!l.list) r = { err: U('accErrOld') };
   }
   if (!r.err && still()) r = await cloudOpen(p.name, code, a, still);
   if (ask !== meAsk) return;
   meWait = false;
   if (!still()) return;
   if (r.p) { meGo(r.p); return; }
-  d.err = r.err || ACC_T.errBusy; refreshSheet();
+  d.err = r.err || U('accErrBusy'); refreshSheet();
 }
 
 ENTER.inRen = 'renok';

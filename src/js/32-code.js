@@ -20,9 +20,9 @@ function writer() {
 function reader(b) {
   let i = 0;
   const r = {
-    u() { let n = 0, mul = 1; for (;;) { if (i >= b.length) throw new Error('код оборван'); const x = b[i++]; n += (x & 127) * mul; if (x < 128) break; mul *= 128; if (mul > 2 ** 49) throw new Error('код испорчен'); } return n; },
-    str() { const n = r.u(); if (i + n > b.length) throw new Error('код оборван'); const s = b.slice(i, i + n); i += n; return typeof TextDecoder === 'function' ? new TextDecoder().decode(new Uint8Array(s)) : decodeURIComponent(escape(String.fromCharCode(...s))); },
-    list() { const n = r.u(); if (n > 1000) throw new Error('код испорчен'); const a = []; for (let k = 0; k < n; k++) a.push(r.u()); return a; },
+    u() { let n = 0, mul = 1; for (;;) { if (i >= b.length) throw new Error(U('codeCut')); const x = b[i++]; n += (x & 127) * mul; if (x < 128) break; mul *= 128; if (mul > 2 ** 49) throw new Error(U('codeBad')); } return n; },
+    str() { const n = r.u(); if (i + n > b.length) throw new Error(U('codeCut')); const s = b.slice(i, i + n); i += n; return typeof TextDecoder === 'function' ? new TextDecoder().decode(new Uint8Array(s)) : decodeURIComponent(escape(String.fromCharCode(...s))); },
+    list() { const n = r.u(); if (n > 1000) throw new Error(U('codeBad')); const a = []; for (let k = 0; k < n; k++) a.push(r.u()); return a; },
     left: () => b.length - i,
   };
   return r;
@@ -41,7 +41,7 @@ function fromB64(s) {
   let buf = 0, bits = 0;
   for (const ch of s) {
     const v = B64.indexOf(ch);
-    if (v < 0) throw new Error('в коде лишние знаки');
+    if (v < 0) throw new Error(U('codeExtra'));
     buf = (buf << 6) | v; bits += 6;
     if (bits >= 8) { bits -= 8; out.push((buf >> bits) & 255); }
   }
@@ -75,14 +75,14 @@ function packProfile(p) {
 // найти код в тексте (его могут прислать вместе с сообщением) и прочитать
 function unpackCode(text) {
   const m = String(text || '').replace(/\s+/g, '').match(new RegExp(APP.code.replace('.', '\\.') + '([A-Za-z0-9_-]+)'));
-  if (!m) throw new Error('Код не найден: он начинается с ' + APP.code);
+  if (!m) throw new Error(U('codeNone'));
   const all = fromB64(m[1]);
-  if (all.length < 4) throw new Error('Код слишком короткий — скопирован не целиком?');
+  if (all.length < 4) throw new Error(U('codeShort'));
   const b = all.slice(0, -2), c = sum16(b);
-  if (all[all.length - 2] !== c >> 8 || all[all.length - 1] !== (c & 255)) throw new Error('Код испорчен или скопирован не целиком');
+  if (all[all.length - 2] !== c >> 8 || all[all.length - 1] !== (c & 255)) throw new Error(U('codeSum'));
   const r = reader(b);
   const ver = r.u();
-  if (ver !== 1) throw new Error('Код от более новой версии приложения — обновите приложение');
+  if (ver !== 1) throw new Error(U('codeNew'));
   const p = newProfile(r.str());
   p.created = r.u();
   const nt = r.u();

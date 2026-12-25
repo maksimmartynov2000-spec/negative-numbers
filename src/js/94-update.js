@@ -85,20 +85,20 @@ function updStart() {
 }
 
 async function updManual() {
-  if (!UPD_ON) { toast('Проверка работает только на сайте'); return; }
+  if (!UPD_ON) { toast(U('updSite')); return; }
   const r = await updCheck();
-  toast(r === null ? 'Не получилось проверить. Есть ли интернет?' : r ? 'Есть новая версия — включится, когда свернёте приложение' : 'Это последняя версия', 3500);
+  toast(U(r === null ? 'updFail' : r ? 'updNew' : 'updLast'), 3500);
 }
 
 // ---------- что приложение сообщает обновлению ----------
-// Обновляться нельзя: идёт заставка; открыто окно, где что-то вводят или копируют; открыто «Поделиться»; проверяется личный код;
+// Обновляться нельзя: идёт заставка; идёт выбор языков при первом запуске; открыто окно, где что-то вводят или копируют; открыто «Поделиться»; проверяется личный код;
 // прогресс не записывается на устройство (после перезагрузки он бы пропал).
-// Окна «Ученик» и «Настройки» сами по себе и задание без ответа не мешают: они возвращаются на место (appScreen).
+// Окна «Ученик» и «Настройки» сами по себе, вход и задание без ответа не мешают: они возвращаются на место (appScreen).
 window.appBusy = () => {
   const s = UI.sheet;
-  return !splashGone || saveFail || !!UI.sharing || UI.linking || entryWait || meWait || (!!s && !sheetIdle());
+  return !splashGone || saveFail || !!UI.sharing || UI.linking || entryWait || meWait || LANG.first || (!!s && !sheetIdle());
 };
-// Свой экран: вкладка, тема, то же самое задание (с ответом или без), итог микса, окна «Ученик» и «Настройки».
+// Свой экран: вкладка, тема, то же самое задание (с ответом или без), итог микса, окна «Ученик» и «Настройки». Вход помнит себя сам (41-entry.js).
 // restore получает то, что сохранила прежняя версия: незнакомое пропускаем.
 const taskOk = (t) => !!t && !!TOPIC[t.topic] && typeof t.q === 'string' && typeof t.x === 'string'
   && Array.isArray(t.opts) && t.opts.length > 1 && t.opts.every((x) => x && typeof x.h === 'string') && t.opts.filter((x) => x.ok).length === 1;
@@ -111,7 +111,10 @@ window.appScreen = {
   }),
   restore: (s) => {
     const p = me();
-    if (!p || !s || s.who !== DB.cur) return;
+    if (!s || s.who !== DB.cur) return;
+    // «Настройки» открывают и во время входа; без профиля в них есть не все страницы
+    const windows = () => { if (s.me && p) meOpen(); else if (typeof s.set === 'string') setPage(SET_PAGES[s.set] && (p || SET_PAGES[s.set].apart) ? s.set : ''); };
+    if (!p) { windows(); return; }
     if (s.tab === 'prog' || s.tab === 'mix') UI.tab = s.tab;
     if (Array.isArray(s.recent)) UI.recent = s.recent.filter((x) => typeof x === 'string');
     // версия 4 могла открыть лишнее задание законченного микса: его не возвращаем, итог — со вкладки «Микс»
@@ -125,7 +128,7 @@ window.appScreen = {
       else newTask();
     } else if (s.view === 'mixres' && mixResOk(s.mixRes)) { UI.view = 'mixres'; UI.mixRes = s.mixRes; }
     show();
-    if (s.me) meOpen(); else if (typeof s.set === 'string') setPage(SET_PAGES[s.set] ? s.set : '');
+    windows();
     // высота страницы зависит от встроенного шрифта заголовков: прокручивать — когда он готов (это доли секунды)
     if (document.fonts && document.fonts.ready) return Promise.race([document.fonts.ready, new Promise((r) => setTimeout(r, 800))]);
   },

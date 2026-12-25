@@ -5,7 +5,7 @@
 //
 // p.topics, p.days, p.mixes — всегда общий итог, который видит ученик. Рядом — p.cloud:
 //   { code, acc, dev, own, base, paste, at, err, dirty, home }
-//   acc   — аккаунт (34-accounts.js); home — аккаунт, куда ушёл прогресс, сделанный до подключения (для возврата копий), 0 — неизвестно
+//   acc   — аккаунт (35-accounts.js); home — аккаунт, куда ушёл прогресс, сделанный до подключения (для возврата копий), 0 — неизвестно
 //   own   — всё, что сделано на этом устройстве после подключения (весь счёт, а не прибавка: повторять запрос безопасно)
 //   base  — прогресс до подключения, paste — прогресс из вставленного кода NEG1; уходят, пока сервер не ответит «ok»
 //   at — когда сохранено (мс), err — последняя ошибка, dirty — есть неотправленное
@@ -205,14 +205,8 @@ async function cloudOnce(text, leaving, ms, list) { // list — спросить
   } catch (e) { return { ok: 0, error: 'net' }; } finally { clearTimeout(tm); }
 }
 
-const CLOUD_ERR = {
-  net: 'Нет связи с облаком. Прогресс сохранён на устройстве и отправится сам.',
-  code: 'Такого личного кода нет. Проверьте код или спросите новый у репетитора.',
-  off: 'Этот личный код отключён. Спросите у репетитора.',
-  devices: 'К этому коду подключено слишком много устройств. Напишите репетитору.',
-  often: 'Слишком много попыток подряд. Подождите минуту.',
-};
-const cloudErr = (e) => CLOUD_ERR[e] || 'Облако сейчас не отвечает. Прогресс сохранён на устройстве и отправится сам.';
+const CLOUD_ERR = { net: 'ceNet', code: 'ceCode', off: 'ceOff', devices: 'ceDevices', often: 'ceOften' }; // ключи словаря
+const cloudErr = (e) => U(CLOUD_ERR[e] || 'ceBusy');
 const CLOUD_STOP = ['code', 'off', 'devices']; // само не пройдёт: пробуем только при запуске и по кнопке
 
 // ---------- когда отправлять ----------
@@ -269,26 +263,26 @@ function cloudPlan(p, code, acc) {
 }
 // Прочитать аккаунт, ничего в него не записывая
 const cloudRead = (c) => cloudPost(cloudBody(Object.assign({}, c, { own: emptySlice(), base: null, paste: null })));
-const linkErr = (e) => (e === 'net' ? 'Нет связи с облаком. Код не сохранён — попробуйте, когда будет интернет.' : CLOUD_ERR[e] || 'Облако сейчас не отвечает. Попробуйте позже.');
-const CODE_BAD = 'В личном коде 8 букв и цифр, например ABCD-2345. Букв O, I, L и цифр 0, 1 в нём не бывает.';
+const linkErr = (e) => U(e === 'net' ? 'clNet' : CLOUD_ERR[e] || 'clBusy');
+const sameErr = (e) => U(e === 'net' ? 'accErrNet' : CLOUD_ERR[e] || 'accErrBusy'); // не вышло, и ничего не изменилось
+const takenErr = (code, acc, but) => accSay('accErrTaken', { name: cloudTwin(code, acc, but).name, a: acc });
 const isProgressCode = (text) => String(text || '').toUpperCase().includes(APP.code);
-const LINK_FAIL = 'Не получилось подключить. Попробуйте ещё раз.';
 
 // Подключить профиль к аккаунту кода. Код сохраняется, только когда сервер его принял. → '' или текст ошибки
 async function cloudLink(p, text, acc) {
   const code = normCloudCode(text);
-  if (!code) return isProgressCode(text) ? ENTRY_T.isProgress : CODE_BAD;
+  if (!code) return isProgressCode(text) ? U('enIsProgress') : U('clBad');
   acc = acc || ACC_OLD;
   const plan = cloudPlan(p, code, acc), was = p.cloud;
-  if (plan === 'taken') return ACC_T.errTaken(cloudTwin(code, acc, p).name, acc);
-  if (plan === 'apart') return ACC_T.apart(p.name, p.left, acc);
+  if (plan === 'taken') return takenErr(code, acc, p);
+  if (plan === 'apart') return accSay('accApart', { name: p.name, a: p.left, b: acc });
   if (plan === 'same') { await cloudSync(p, 'force'); return p.cloud && p.cloud.err ? cloudErr(p.cloud.err) : ''; }
   if (plan === 'move') return cloudMove(p, code, acc);
   // Сначала только чтение. Прогресс уходит, когда выбор уже записан на устройстве: оборвалась связь — отправится в тот же аккаунт,
   // а не останется там навсегда, пока ученик выбирает другой.
   const res = await cloudRead(newCloud(p, code, acc));
   if (!res.ok) return linkErr(res.error);
-  if (DB.profiles[p.id] !== p || p.cloud !== was || cloudTwin(code, acc, p)) return LINK_FAIL;
+  if (DB.profiles[p.id] !== p || p.cloud !== was || cloudTwin(code, acc, p)) return U('clFail');
   backup('перед подключением облака');
   const c = linkTo(p, code, acc); // сейчас, а не до запроса: пока ждали, ученик мог ответить ещё
   p.cloud = c; delete p.left; delete p.off;
@@ -301,13 +295,13 @@ async function cloudMove(p, code, acc) {
   for (let i = 0; cloudGoing.has(was) && i < 350; i++) await new Promise((r) => setTimeout(r, 100));
   await cloudSync(p, 'force');
   const saved = () => p.cloud === was && !was.dirty && !was.err && !was.base && !was.paste;
-  if (!saved()) return CLOUD_STOP.includes(was.err) ? CLOUD_ERR[was.err] : ACC_T.errUnsaved(old);
+  if (!saved()) return CLOUD_STOP.includes(was.err) ? cloudErr(was.err) : accSay('accErrUnsaved', { a: old });
   // Номер устройства прежний: счёт у каждого аккаунта на сервере свой, а вернёмся — продолжится тот же, без новых устройств
   const c = Object.assign(newCloud(p, code, acc), { dev: was.dev, base: null, paste: null, dirty: false, home: was.code === code ? was.home : 0 });
   const res = await cloudRead(c);
-  if (!res.ok) return res.error === 'net' ? ACC_T.errNet : CLOUD_ERR[res.error] || ACC_T.errBusy;
+  if (!res.ok) return sameErr(res.error);
   if (p.run && DB.profiles[p.id] === p && p.cloud === was) { closeRun(p); saveDb(); if (was.dirty) await cloudSync(p, 'force'); } // микс остаётся в прежнем аккаунте
-  if (DB.profiles[p.id] !== p || !saved() || cloudTwin(code, acc, p)) return ACC_T.errUnsaved(old);
+  if (DB.profiles[p.id] !== p || !saved() || cloudTwin(code, acc, p)) return accSay('accErrUnsaved', { a: old });
   backup('перед сменой аккаунта');
   p.topics = {}; p.days = {}; p.mixes = []; p.run = null; p.created = dayNum(dayKey());
   delete p.imp; delete p.left; delete p.off;
@@ -318,15 +312,15 @@ async function cloudMove(p, code, acc) {
 }
 // Открыть аккаунт отдельным профилем → { p } или { err }. still — нужен ли ещё ответ: нет — {} и ничего не добавлено
 async function cloudOpen(name, code, acc, still) {
-  if (cloudTwin(code, acc)) return { err: ACC_T.errTaken(cloudTwin(code, acc).name, acc) };
+  if (cloudTwin(code, acc)) return { err: takenErr(code, acc) };
   const back = cloudBack(code, acc);
-  if (back) { const err = await cloudLink(back, code, acc); return err ? { err: err === linkErr('net') ? ACC_T.errNet : err } : { p: back }; }
+  if (back) { const err = await cloudLink(back, code, acc); return err ? { err: err === linkErr('net') ? sameErr('net') : err } : { p: back }; }
   const p = newProfile(name), c = newCloud(p, code, acc);
   c.base = null; c.dirty = false;
   const res = await cloudRead(c);
   if (still && !still()) return {};
-  if (!res.ok) return { err: res.error === 'net' ? ACC_T.errNet : CLOUD_ERR[res.error] || ACC_T.errBusy };
-  if (cloudTwin(code, acc)) return { err: ACC_T.errTaken(cloudTwin(code, acc).name, acc) };
+  if (!res.ok) return { err: sameErr(res.error) };
+  if (cloudTwin(code, acc)) return { err: takenErr(code, acc) };
   p.cloud = c;
   cloudApply(p, c, cloudMark(c), res);
   DB.profiles[p.id] = p; saveDb();
